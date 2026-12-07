@@ -72,7 +72,22 @@ def read_day(vault: Path, day: date):
         rec = json.loads(m.group(1))
     except ValueError:
         return None
-    return {"done": rec.get("done") or {}, "note": rec.get("note") or "", "routine": rec.get("routine")}
+    return normalise(rec)
+
+
+def normalise(rec) -> dict:
+    """A day record from a note or the queue file, made safe to use: notes are edited by hand and by bots."""
+    rec = rec if isinstance(rec, dict) else {}
+    done = rec.get("done") if isinstance(rec.get("done"), dict) else {}
+    clean = {}
+    for k, v in done.items():
+        if isinstance(k, str) and isinstance(v, (int, float)) and not isinstance(v, bool) and 0 < v <= 20:
+            clean[k] = int(v)
+        elif v is True:
+            clean[k] = 1
+    note, routine = rec.get("note"), rec.get("routine")
+    return {"done": clean, "note": note if isinstance(note, str) else "",
+            "routine": routine if isinstance(routine, str) else None}
 
 
 def write_day(vault: Path, cfg: dict, day: date, rec: dict) -> Path:

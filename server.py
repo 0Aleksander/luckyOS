@@ -4,6 +4,7 @@ import re
 import os
 import subprocess
 import sys
+import traceback
 from datetime import date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -187,6 +188,15 @@ def state(d: date) -> dict:
     }
 
 
+def check_text(s: str, what: str, limit: int) -> str:
+    """No lone surrogates or control characters (they can't be written to a note), within a length limit."""
+    if not isinstance(s, str) or len(s) > limit:
+        raise ValueError(f"{what} must be text under {limit} characters")
+    if any(0xD800 <= ord(c) <= 0xDFFF or (ord(c) < 32 and c not in "\n\t") or ord(c) == 127 for c in s):
+        raise ValueError(f"{what} has characters that can't be saved")
+    return s
+
+
 def validate_day(cfg, body) -> tuple:
     if not isinstance(body, dict):
         raise ValueError("body must be an object")
@@ -203,11 +213,9 @@ def validate_day(cfg, body) -> tuple:
             raise ValueError(f"{k} must be 0–20")
         if v:
             clean[k] = v
-    note = body.get("note") or ""
-    if not isinstance(note, str) or len(note) > 20000:
-        raise ValueError("note must be text under 20000 characters")
+    note = check_text(body.get("note") or "", "note", 20000)
     routine = body.get("routine")
-    if routine is not None and routine not in L.routines(cfg):
+    if routine is not None and (not isinstance(routine, str) or routine not in L.routines(cfg)):
         raise ValueError("unknown routine")
     if routine == L.routine_for(cfg, d, None):
         routine = None   # same as the weekday default: no override stored
@@ -236,6 +244,25 @@ class Handler(BaseHTTPRequestHandler):
         self._send(200, p.read_bytes(), TYPES.get(p.suffix, "application/octet-stream"))
 
     def do_GET(self):
+        self._safe(self._get)
+
+    def do_POST(self):
+        self._safe(self._post)
+
+    def _safe(self, fn):
+        """Any error becomes a JSON answer (and a log line), never a dropped connection."""
+        try:
+            fn()
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        except Exception as e:  # noqa: BLE001
+            traceback.print_exc()
+            try:
+                self._send(500, {"error": f"{type(e).__name__}: {e}"})
+            except OSError:
+                pass
+
+    def _get(self):
         if not self._local():
             return self._send(403, {"error": "local only"})
         url = urlparse(self.path)
@@ -269,7 +296,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(400, {"error": str(e)})
         self._send(404, {"error": "not found"})
 
-    def do_POST(self):
+    def _post(self):
         if not self._local():
             return self._send(403, {"error": "local only"})
         path = urlparse(self.path).path
@@ -282,7 +309,6 @@ class Handler(BaseHTTPRequestHandler):
         try:
             n = int(self.headers.get("Content-Length") or 0)
             body = json.loads(self.rfile.read(min(n, 200_000)) or b"null")
-            cfg = STORE.cfg()
             if path == "/api/task":
                 if not isinstance(body, dict) or not isinstance(body.get("text"), str) or not isinstance(body.get("done"), bool):
                     raise ValueError("path, text and done required")
@@ -301,14 +327,14 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError("task not found in the note")
                 return self._send(200, {"ok": True, **read_note(p), **res})
             if path == "/api/day":
-                d, rec = validate_day(cfg, body)
+                d, rec = validate_day(STORE.cfg(), body)
                 STORE.put_day(d, rec)
                 return self._send(200, state(d))
             if not isinstance(body, dict) or not isinstance(body.get("label"), str) or not isinstance(body.get("done"), bool):
                 raise ValueError("label and done required")
-            STORE.put_oneoff(body["label"], body["done"], today())
+            STORE.put_oneoff(check_text(body["label"], "label", 500), body["done"], today())
             return self._send(200, {"ok": True, "oneoffs": STORE.cfg()["oneoffs"]})
-        except KeyError as e:
+        except C.UnknownOneOff as e:
             return self._send(400, {"error": f"unknown one-off {e}"})
         except (ValueError, json.JSONDecodeError) as e:
             return self._send(400, {"error": str(e)})

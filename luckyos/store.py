@@ -22,7 +22,8 @@ class Store:
         if state_file.exists():
             try:
                 s = json.loads(state_file.read_text())
-                self.days, self.oneoffs = s.get("days", {}), s.get("oneoffs", {})
+                self.days = {k: V.normalise(r) for k, r in (s.get("days") or {}).items()}
+                self.oneoffs = s.get("oneoffs") or {}
             except ValueError:
                 pass
 
@@ -59,7 +60,7 @@ class Store:
     def put_oneoff(self, label: str, done: bool, d: date):
         with self.lock:
             if label not in [o["label"] for o in C.load(self.vault)["oneoffs"]]:
-                raise KeyError(label)
+                raise C.UnknownOneOff(label)
             self.oneoffs[label] = [done, d.isoformat()]
             self._changed()
 

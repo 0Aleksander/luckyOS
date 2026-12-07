@@ -73,6 +73,35 @@ class TestServer(unittest.TestCase):
         s, _ = self.req("/api/task", {"path": "Deck.md", "text": "nope", "done": True}); self.assertEqual(s, 400)
         s, _ = self.req("/api/task", {"path": "../x.md", "text": "Old one", "done": True}); self.assertEqual(s, 400)
 
+    def test_surrogate_note_rejected_before_queue(self):
+        t = self.server.today().isoformat(); before = self.server.STORE.pending()
+        r = urllib.request.Request(f"http://127.0.0.1:{self.port}/api/day", headers={"Content-Type": "application/json"},
+            data=b'{"date": "' + t.encode() + b'", "done": {}, "note": "bad \\ud800 x"}')
+        try: urllib.request.urlopen(r).close(); code = 200
+        except urllib.error.HTTPError as e:
+            with e: code = e.code
+        self.assertEqual(code, 400); self.assertEqual(self.server.STORE.pending(), before)
+        s, _ = self.req("/api/day", {"date": t, "done": {}, "note": "bell \x07"}); self.assertEqual(s, 400)
+
+    def test_malformed_block_still_answers(self):
+        d = self.server.today() - timedelta(days=1)
+        p = self.vault / V.DAILY / f"{d.isoformat()}.md"; p.parent.mkdir(exist_ok=True)
+        for block in ('{"done": ["alpha"], "routine": ["x"]}', '{"done": {"alpha": "y", "beta": 2}, "note": 5}'):
+            p.write_text(f"# x\n\n{V.START} {block} -->\n{V.END}\n")
+            s, b = self.req(f"/api/state?date={d.isoformat()}"); self.assertEqual(s, 200, b)
+
+    def test_task_works_with_broken_habits_note_and_errors_are_json(self):
+        h = self.vault / "luckyOS/habits.md"; good = h.read_text()
+        n = self.vault / "T.md"; n.write_text("- [ ] one\n")
+        try:
+            h.write_text(good.replace('"id": "alpha", ', ""))   # a habit without an id
+            s, b = self.req("/api/oneoff", {"label": "Task one", "done": True})
+            self.assertEqual(s, 500, b); self.assertNotIn(b"unknown one-off", b); json.loads(b)
+            h.write_text("no json here")
+            s, b = self.req("/api/task", {"path": "T.md", "text": "one", "done": True}); self.assertEqual(s, 200, b)
+        finally:
+            h.write_text(good)
+
     def test_rejects(self):
         t = self.server.today()
         for bad in ({"date": t.isoformat(), "done": {"alpha": True}}, {"date": t.isoformat(), "done": {"x": 1}},

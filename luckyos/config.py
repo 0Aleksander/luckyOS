@@ -5,6 +5,10 @@ import re
 from datetime import date
 from pathlib import Path
 
+class UnknownOneOff(KeyError):
+    """A one-off label that isn't in the habits note."""
+
+
 HABITS_NOTE = os.environ.get("LUCKYOS_HABITS_NOTE", "luckyOS/habits.md")
 ONEOFF_RE = re.compile(r"^- \[( |x|X)\] (.+?)(?: ✅ (\d{4}-\d{2}-\d{2}))?\s*$")
 
@@ -49,7 +53,7 @@ def set_oneoff(text: str, label: str, done: bool, day: date) -> str:
             hit = True
             break
     if not hit:
-        raise KeyError(label)
+        raise UnknownOneOff(label)
     return "\n".join(lines)
 
 
