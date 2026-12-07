@@ -71,6 +71,7 @@ body.wide .wrap{grid-template-columns:minmax(0,4fr) minmax(0,8fr)}body.wide .car
 /* Opened panel: no painting, the content gets the whole screen (the painting stays on the home cover flow) */
 body.nopic .wrap{grid-template-columns:minmax(0,1fr)}#view a.fig{display:block;margin:14px 0}.stepper{margin:14px 0;background:#051712;border-radius:12px}.st-fig{cursor:pointer}.st-bar{display:flex;align-items:center;gap:10px;padding:12px 4px}.st-n{font-variant-numeric:tabular-nums;color:#EFB94A;white-space:nowrap;min-width:4.5em}.st-say{flex:1;margin:0;font-size:17px;line-height:1.45}.stepper.notxt .st-say{visibility:hidden}.st-bar button:disabled{opacity:.35}.stepper:fullscreen{display:flex;flex-direction:column;justify-content:center;padding:2vh 3vw}.stepper:fullscreen .st-fig{--stmax:84vh}#view a.fig img{display:block;width:100%;height:auto;border-radius:12px}body.nopic .poster{display:none!important}body.nopic .side{width:100%;max-width:1240px;margin-inline:auto}
 .mapbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:8px}.mapbar .sub{margin:0}.wide-btn{border:1px solid var(--line);border-radius:9px;padding:8px 14px;min-height:40px}.wide-btn:hover{border-color:var(--gold)}
+.vpage{display:block;width:100%;height:calc(100vh - 150px);min-height:480px;border:1px solid var(--line,#1b3a2f);border-radius:12px;background:#051712}
 .mdv{line-height:1.6}.mdv .mh{font-family:var(--h);margin:28px 0 10px}.mdv h2.mh{font-size:30px}.mdv h3.mh{font-size:22px;color:var(--gold)}.mdv h4.mh,.mdv h5.mh{font-size:17px}
 .mdv p,.mdv ul,.mdv ol{margin:0 0 12px}.mdv ul,.mdv ol{padding-left:20px}.mdv li{margin:3px 0}.mdv hr{border:0;border-top:1px solid var(--line);margin:24px 0}
 .mdv code{font:13px ui-monospace,Menlo,monospace;background:#ffffff12;border-radius:4px;padding:1px 5px}.mdv a{color:var(--gold)}
@@ -333,6 +334,9 @@ function steppers(){document.querySelectorAll('#view .stepper').forEach(el=>fetc
   el.querySelector('.st-txt').onclick=()=>el.classList.toggle('notxt');
   el.querySelector('.st-full').onclick=()=>document.fullscreenElement?document.exitFullscreen():el.requestFullscreen&&el.requestFullscreen();
   show()}).catch(e=>toast('Steps didn’t load',e.message)))}
+/* A vault HTML page (the Diploma control center): its own tabs and scripts, sandboxed, read fresh from the vault each time */
+function loadPage(path){const u='/page?path='+encodeURIComponent(path);
+  $('#view').innerHTML=`<div class="mapbar"><span class="sub">${esc(path)} · live from the vault</span><a class="pill wide-btn" href="${u}" target="_blank" rel="noopener">Open full page</a></div><iframe class="vpage" src="${u}" title="${esc(P.title)}" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"></iframe>`}
 function loadNote(path){$('#view').innerHTML='<p class="sub">Reading the vault…</p>';
   fetch('/api/note?path='+encodeURIComponent(path)).then(r=>r.json()).then(d=>{if(!P||P.opens!=path)return;
     $('#view').innerHTML=d.missing?`<h1>${esc(P.title)}</h1><p class="sub">There’s no ${esc(d.missing)} in the vault yet. Fix the path in the luckyOS home note.</p>`:
@@ -361,7 +365,7 @@ function route(){if(!H)return;const[id,sub]=decodeURIComponent(location.hash.sli
   $('#pic').src=art(P);$('#pic').style.objectPosition=P.focus||'50% 50%';$('#pic').hidden=!P.picture;$('#capT').textContent=P.art||'';$('#capA').textContent=P.artist||'';$('#ptitle').textContent=P.title;
   $('#hpic').src=art(P);$('#hpic').style.objectPosition=P.focus||'50% 35%';$('#hero').classList.toggle('noart',!P.picture);$('#hk').textContent=P.title;$('#ht').textContent=P.line||P.title;$('#hc').textContent=P.art?P.art+(P.artist?' · '+P.artist:''):'';
   const ck=P.opens=='checklist';$('#tabs').hidden=!ck;$('#sync').hidden=!ck;document.body.classList.toggle('wide',!ck);
-  if(ck){tab=TABS.some(t=>t[0]==sub)?sub:'today';S?render():load()}else{$('#tabs').innerHTML='';loadNote(P.opens)}scrollTo({top:0})}
+  if(ck){tab=TABS.some(t=>t[0]==sub)?sub:'today';S?render():load()}else{$('#tabs').innerHTML='';/\.html$/i.test(P.opens)?loadPage(P.opens):loadNote(P.opens)}scrollTo({top:0})}
 addEventListener('hashchange',()=>route()); // looked up on each change: later code wraps route (the dock)
 let drag=0;
 document.addEventListener('click',e=>{const z=document.getElementById('zoom');if(z){z.remove();return}const m=e.target.closest('.mdv pre.mermaid');if(!m||!m.querySelector('svg'))return;const d=document.createElement('div');d.id='zoom';d.title='Click or Esc to close';d.append(m.querySelector('svg').cloneNode(true));document.body.append(d)});

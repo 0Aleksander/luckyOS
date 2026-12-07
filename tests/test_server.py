@@ -106,6 +106,20 @@ class TestServer(unittest.TestCase):
         finally:
             h.write_text(good)
 
+    def test_vault_page_is_sandboxed(self):
+        d = self.vault / "Proj"; d.mkdir(exist_ok=True)
+        (d / "Deck.html").write_text("<!doctype html><p>deck</p><script>1</script>")
+        r = urllib.request.urlopen(f"http://127.0.0.1:{self.port}/page?path=Proj%2FDeck.html"); b = r.read(); csp = r.headers["Content-Security-Policy"]; r.close()
+        self.assertIn(b"<p>deck</p>", b)
+        self.assertTrue(csp.startswith("sandbox allow-scripts "), csp); self.assertNotIn("allow-same-origin", csp)
+        self.assertIn("connect-src 'none'", csp)
+        out = self.tmp / "out.html"; out.write_text("secret")
+        (self.vault / "Leak.html").symlink_to(out)
+        (self.vault / ".obsidian").mkdir(exist_ok=True); (self.vault / ".obsidian/x.html").write_text("x")
+        (self.vault / "Map2.md").write_text("# m")
+        for bad in ("Leak.html", ".obsidian/x.html", "..%2Fout.html", "Map2.md", "Proj%2FMissing.html", ""):
+            s, b = self.req("/page?path=" + bad); self.assertEqual(s, 404, bad); self.assertNotIn(b"secret", b)
+
     def test_note_paths_stay_in_the_vault(self):
         (self.vault / "Real.md").write_text("# r\n")
         for bad in ("*", "R*", "Re?l", "[R]eal"):

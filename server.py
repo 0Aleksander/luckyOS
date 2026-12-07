@@ -37,6 +37,12 @@ PAGE_CSP = ("default-src 'self'; script-src 'nonce-{nonce}' https://cdn.jsdelivr
             "img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; "
             "form-action 'none'; frame-ancestors 'none'")
 ART_CSP = "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:"
+# A vault HTML page (a deck, a control center): its own inline script runs, but sandboxed on an opaque origin,
+# so it can't call this server's API, read its storage or send anything anywhere (connect-src 'none').
+VAULT_PAGE_CSP = ("sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox; default-src 'none'; "
+                  "script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; "
+                  "font-src https://fonts.gstatic.com; img-src data:; connect-src 'none'; form-action 'none'; "
+                  "base-uri 'none'; frame-ancestors 'self'")
 IMAGES = {".jpg", ".jpeg", ".png", ".webp", ".svg"}
 
 
@@ -119,6 +125,14 @@ def note_path(rel: str):
         if inside(h):
             return inside(h)
     return None
+
+
+def page_path(rel: str):
+    """A vault .html page by its exact path (no searching, no dot folders), or None."""
+    rel = rel.strip()
+    if not rel.endswith(".html") or any(part.startswith(".") for part in Path(rel).parts) or "\0" in rel:
+        return None
+    return inside(VAULT / rel)
 
 
 def rel_of(p: Path) -> str:
@@ -311,6 +325,11 @@ class Handler(BaseHTTPRequestHandler):
                 rel = q.get("path", [""])[0]
                 p = note_path(rel)
                 return self._send(200, read_note(p) if p else {"md": "", "missing": rel})
+            if url.path == "/page":
+                p = page_path(q.get("path", [""])[0])
+                if not p:
+                    return self._send(404, {"error": "not found"})
+                return self._send(200, p.read_bytes(), TYPES[".html"], {"Content-Security-Policy": VAULT_PAGE_CSP})
             if url.path.startswith("/art/"):
                 p = art_path(unquote(url.path[5:]))
                 return self._art(p) if p else self._send(404, {"error": "not found"})
