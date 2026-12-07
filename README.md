@@ -22,9 +22,27 @@ HOME_NOTE   := luckyOS/home.md      # table of panels: Panel | Line | Picture | 
 HABITS_NOTE := luckyOS/habits.md    # JSON block of habits + a checklist of one-offs
 ART_DIR     := luckyOS/art          # the paintings
 HEALTH_NOTE := Health log.md
+DAILY_DIR   := Daily                 # where the daily notes live
 ```
 
-Then `make install`. The same settings work as environment variables (`LUCKYOS_VAULT`, `LUCKYOS_HOME_NOTE`, `LUCKYOS_HABITS_NOTE`, `LUCKYOS_ART_DIR`, `LUCKYOS_HEALTH_NOTE`, plus `LUCKYOS_PORT`, `LUCKYOS_DELAY`, `LUCKYOS_STATE`).
+Then `make install`. The same settings work as environment variables:
+
+| Variable | Default | What |
+| --- | --- | --- |
+| `LUCKYOS_VAULT` | `~/vault` | the vault (a git repo) |
+| `LUCKYOS_HOME_NOTE` | `luckyOS/home.md` | panels and pictures |
+| `LUCKYOS_HABITS_NOTE` | `luckyOS/habits.md` | habits and one-offs |
+| `LUCKYOS_ART_DIR` | `luckyOS/art` | paintings |
+| `LUCKYOS_HEALTH_NOTE` | `Health log.md` | opened from the palette |
+| `LUCKYOS_DAILY_DIR` | `Daily` | daily notes folder |
+| `LUCKYOS_PORT` | `6767` | port, on 127.0.0.1 only |
+| `LUCKYOS_DELAY` | `60` | seconds of quiet before commit + push |
+| `LUCKYOS_STATE` | `~/Library/Application Support/luckyOS/queue.json` | the save queue |
+| `LUCKYOS_NO_GIT` | unset | set to anything: write notes, never commit or push |
+
+`make test` includes a privacy check: put words that must never be committed, one per line, in `local.denylist` (git-ignored).
+
+MIT licence.
 
 ## Code
 

@@ -1,5 +1,6 @@
 """Daily notes are the database: one marked block per day, JSON in the marker, readable list below."""
 import json
+import os
 import re
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -8,7 +9,7 @@ from . import logic
 
 START = "<!-- checkin:start"
 END = "<!-- checkin:end -->"
-DAILY = "01 Daily"
+DAILY = os.environ.get("LUCKYOS_DAILY_DIR", "Daily")
 
 
 def checkin_date(now: datetime) -> date:

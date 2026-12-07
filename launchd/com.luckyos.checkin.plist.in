@@ -16,6 +16,7 @@
     <key>LUCKYOS_HABITS_NOTE</key><string>@HABITS_NOTE@</string>
     <key>LUCKYOS_ART_DIR</key><string>@ART_DIR@</string>
     <key>LUCKYOS_HEALTH_NOTE</key><string>@HEALTH_NOTE@</string>
+    <key>LUCKYOS_DAILY_DIR</key><string>@DAILY_DIR@</string>
   </dict>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>

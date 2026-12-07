@@ -6,16 +6,17 @@ VAULT       ?= $(HOME)/vault
 HOME_NOTE   ?= luckyOS/home.md
 HABITS_NOTE ?= luckyOS/habits.md
 ART_DIR     ?= luckyOS/art
+DAILY_DIR   ?= Daily
 HEALTH_NOTE ?= Health log.md
 PYTHON      ?= $(shell command -v python3)
 -include local.mk
 
 test:
-	python3 -m unittest discover -s tests -t .
+	$(PYTHON) -m unittest discover -s tests -t .
 
 install:
 	sed -e 's|@PYTHON@|$(PYTHON)|' -e 's|@REPO@|$(CURDIR)|' -e 's|@HOME@|$(HOME)|g' -e 's|@VAULT@|$(VAULT)|' \
-	    -e 's|@HOME_NOTE@|$(HOME_NOTE)|' -e 's|@HABITS_NOTE@|$(HABITS_NOTE)|' -e 's|@ART_DIR@|$(ART_DIR)|' -e 's|@HEALTH_NOTE@|$(HEALTH_NOTE)|' \
+	    -e 's|@HOME_NOTE@|$(HOME_NOTE)|' -e 's|@HABITS_NOTE@|$(HABITS_NOTE)|' -e 's|@ART_DIR@|$(ART_DIR)|' -e 's|@HEALTH_NOTE@|$(HEALTH_NOTE)|' -e 's|@DAILY_DIR@|$(DAILY_DIR)|' \
 	    launchd/$(PLIST).in > $(AGENT)
 	-launchctl bootout gui/$$(id -u) $(AGENT) 2>/dev/null
 	launchctl bootstrap gui/$$(id -u) $(AGENT)

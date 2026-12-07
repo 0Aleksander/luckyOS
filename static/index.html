@@ -5,7 +5,7 @@
 /* VOICE everyday, a calm evening ritual with a bit of fight in it
    IDEA a hotel bar menu card: the bartender poster on one side, tonight's card on the other
    PICTURE one painting per panel, chosen in the vault note luckyOS home (no personal data in this repo)
-   COLOUR brand green #051712, cream #f3ead7, gold #EFB94A, claret #8e2a2a for one small accent
+   COLOUR deep green #051712, cream #f3ead7, gold #EFB94A, claret #8e2a2a for one small accent
    TYPE Archivo condensed titles + Hanken Grotesk
    LAYOUT laptop: poster left full height, card right in one column; phone: poster band on top, card below */
 :root{color-scheme:dark;--bg:#051712;--card:#0a211b;--ink:#fff;--mut:#a9b6b3;--gold:#EFB94A;--cream:#f3ead7;--line:#ffffff1f;--h:"Archivo","Avenir Next",Arial,sans-serif;--b:"Hanken Grotesk","Avenir Next",Arial,sans-serif}
@@ -105,7 +105,7 @@ body.athome{overflow:hidden}.home{position:fixed;inset:0;overflow:hidden;display
 .tasks .row.on .t b{color:var(--mut);text-decoration:line-through;text-decoration-color:#EFB94A99}.tasks .when{flex:none;color:#7fc8a0;font-size:12px;white-space:nowrap;margin-top:6px}
 .sgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,460px),1fr));gap:4px 28px;align-items:start}.sect{min-width:0}
 
-/* ── Console polish (7 Dec): PS5 / Steam OS / Apple Music details, kept to the brand palette ── */
+/* ── Console polish: PS5 / Steam OS / Apple Music details, kept to the brand palette ── */
 .hbar{gap:18px}.hbar .brand{letter-spacing:.01em}.hbar .ask{max-width:340px;min-height:40px;padding:8px 12px;background:#0a211b99;backdrop-filter:blur(14px);border-color:#ffffff1a}
 .ask span{text-align:left}.top .ask{max-width:340px;margin-left:auto;min-height:40px;padding:8px 12px}
 .clock{font:600 26px/1 var(--h);font-stretch:85%;letter-spacing:.01em;font-variant-numeric:tabular-nums;color:var(--cream);min-width:3.2ch;text-align:right}
@@ -135,7 +135,7 @@ body.athome{overflow:hidden}.home{position:fixed;inset:0;overflow:hidden;display
 @media(max-width:760px){.rail,.hints,.clock{display:none}.htx{right:20px}}
 @media(prefers-reduced-motion:reduce){.hero,.hero img,#view{animation:none!important}}
 
-/* Dock from the first LakiOS Deck (7 Dec): glass bar, line icons, gold = where you are */
+/* Dock: glass bar, line icons, gold = where you are */
 .dock{position:fixed;z-index:25;left:50%;bottom:calc(14px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);display:none;gap:3px;background:#0a211bc4;border:1px solid var(--line);border-radius:17px;padding:6px;backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);box-shadow:0 18px 50px #0009;max-width:calc(100vw - 24px)}
 body.docked .dock{display:flex}body.docked .rail,body.docked .hints{display:none}body.docked .side{padding-bottom:110px}
 .dock button{position:relative;width:46px;height:44px;border-radius:12px;display:grid;place-items:center;color:#cfd9d6;transition:background .15s,color .15s,transform .15s}
@@ -214,7 +214,7 @@ function week(){const w=S.week;
   return `<h1>This week</h1><p class="sub">${short(w.from)} – ${short(w.to)} · tap + when you’ve done one (logged on ${esc(S.label)}). Judged per week, never per day.</p>${w.weekly.length&&w.weekly.every(x=>!x.target)?`<div class="banner"><b>Not counted yet.</b> The season started ${dm(S.season.start)}, too late in this week to judge it. The first counted week starts ${short(addDays(w.to,1))}. Anything you tick now is a bonus.</div>`:''}
   <div class="sec"><div class="list">${w.weekly.map(x=>prow(x)).join('')}</div></div>
   ${w.monthly.length?`<div class="sec"><div class="sh"><span>This month</span></div><div class="list">${w.monthly.map(x=>prow(x)).join('')}</div></div>`:''}
-  ${w.parked.length?`<details class="more"><summary>Parked until the diploma is done (${w.parked.length})</summary><div class="list">${w.parked.map(x=>prow(x,1)).join('')}</div></details>`:''}`}
+  ${w.parked.length?`<details class="more"><summary>${esc(w.parked_label||'Parked')} (${w.parked.length})</summary><div class="list">${w.parked.map(x=>prow(x,1)).join('')}</div></details>`:''}`}
 
 function oneoffs(){const by={};S.oneoffs.forEach(o=>(by[o.area]=by[o.area]||[]).push(o));const n=S.oneoffs.filter(o=>o.done).length;
   return `<h1>One-offs</h1><p class="sub">${n} of ${S.oneoffs.length} done · till ${dm(S.season.end)} · tick once and it’s done</p>
