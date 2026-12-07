@@ -106,6 +106,17 @@ class TestServer(unittest.TestCase):
         finally:
             h.write_text(good)
 
+    def test_note_paths_stay_in_the_vault(self):
+        (self.vault / "Real.md").write_text("# r\n")
+        for bad in ("*", "R*", "Re?l", "[R]eal"):
+            self.assertIsNone(self.server.note_path(bad), bad)
+        out = self.tmp / "secret.md"; out.write_text("secret")
+        (self.vault / "Leak.md").symlink_to(out)
+        (self.vault / ".trash").mkdir(exist_ok=True); (self.vault / ".trash/Gone.md").write_text("x")
+        self.assertIsNone(self.server.note_path("Leak")); self.assertIsNone(self.server.note_path("Gone"))
+        s, b = self.req("/api/note?path=Leak"); self.assertNotIn(b"secret", b)
+        self.assertEqual(self.server.note_path("Real").name, "Real.md")
+
     def test_rejects(self):
         t = self.server.today()
         for bad in ({"date": t.isoformat(), "done": {"alpha": True}}, {"date": t.isoformat(), "done": {"x": 1}},

@@ -19,7 +19,7 @@ from luckyos.store import Store  # noqa: E402
 
 ROOT = Path(__file__).parent
 STATIC = ROOT / "static"
-VAULT = Path(os.environ.get("LUCKYOS_VAULT", Path.home() / "vault")).expanduser()
+VAULT = Path(os.environ.get("LUCKYOS_VAULT", Path.home() / "vault")).expanduser().resolve()   # resolved once, used everywhere
 PORT = int(os.environ.get("LUCKYOS_PORT", "6767"))
 STATE = Path(os.environ.get("LUCKYOS_STATE", Path.home() / "Library/Application Support/luckyOS/queue.json"))
 DELAY = float(os.environ.get("LUCKYOS_DELAY", "60"))
@@ -86,20 +86,37 @@ def art_path(name: str):
     return None
 
 
-def note_path(rel: str):
-    """A vault note from a wikilink target, or None if it isn't one (no escaping the vault)."""
-    rel = rel.split("#")[0].split("|")[0].strip()
-    if not rel:
+def inside(p: Path):
+    """p resolved, if it's a file inside the vault (a symlink can't lead out)."""
+    try:
+        r = p.resolve()
+    except (OSError, RuntimeError):
         return None
-    p = (VAULT / (rel if rel.endswith(".md") else rel + ".md")).resolve()
-    if VAULT.resolve() in p.parents and p.is_file():
+    return r if VAULT in r.parents and r.is_file() else None
+
+
+def note_path(rel: str):
+    """A vault note from a wikilink target, or None if it isn't one."""
+    rel = rel.split("#")[0].split("|")[0].strip()
+    if not rel or any(c in rel for c in "*?[]\0"):
+        return None
+    name = rel if rel.endswith(".md") else rel + ".md"
+    p = inside(VAULT / name)
+    if p or "/" in rel:
         return p
-    hits = sorted(VAULT.rglob(Path(rel).name + ".md")) if "/" not in rel else []
-    return hits[0] if hits else None
+    hits = []
+    for root, dirs, files in os.walk(VAULT):   # a bare name: find it anywhere, like Obsidian does
+        dirs[:] = sorted(d for d in dirs if not d.startswith("."))   # skips .git, .obsidian, .trash
+        if name in files:
+            hits.append(Path(root) / name)
+    for h in hits:
+        if inside(h):
+            return inside(h)
+    return None
 
 
 def rel_of(p: Path) -> str:
-    return str(p.resolve().relative_to(VAULT.resolve()))
+    return str(p.resolve().relative_to(VAULT))
 
 
 def read_note(p: Path) -> dict:

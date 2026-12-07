@@ -107,4 +107,11 @@ class TestSync(unittest.TestCase):
         finally: G.time.sleep = sleep
         self.assertFalse(r["committed"]); self.assertIn("index.lock", r["error"]); self.assertTrue(lock.exists())
 
+    def test_symlinked_vault_still_commits(self):
+        link = self.tmp / "link"; link.symlink_to(self.me)
+        def write():
+            p = link / "a.md"; p.write_text("a\nvia link\n"); return [p]
+        r = sync(link, write, "Lock-in 2026-12-07"); self.assertTrue(r["committed"] and r["pushed"], r)
+        self.assertEqual(g(self.me, "status", "--porcelain", "a.md"), "")
+
 if __name__ == "__main__": unittest.main()
