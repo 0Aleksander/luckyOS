@@ -5,11 +5,14 @@ inside sync() (after a pull) means a bot editing the same daily note can't cause
 a conflict. The queue survives a crash because it's kept in a JSON file.
 """
 import json
+import sys
 import threading
+import time
 from datetime import date
 from pathlib import Path
 
 from . import config as C, vault as V
+from .fsutil import atomic_write, read
 
 
 class Store:
@@ -24,8 +27,10 @@ class Store:
                 s = json.loads(state_file.read_text())
                 self.days = {k: V.normalise(r) for k, r in (s.get("days") or {}).items()}
                 self.oneoffs = s.get("oneoffs") or {}
-            except ValueError:
-                pass
+            except (ValueError, AttributeError, UnicodeDecodeError) as e:   # keep it for a human, never drop it
+                bad = state_file.with_name(f"{state_file.name}.corrupt-{time.strftime('%Y%m%d-%H%M%S')}")
+                state_file.rename(bad)
+                print(f"luckyOS: queue file was unreadable ({e}), kept as {bad}", file=sys.stderr, flush=True)
 
     # ---- reads (queue wins over the vault) ----
     def cfg(self) -> dict:
@@ -65,13 +70,15 @@ class Store:
             self._changed()
 
     def _changed(self):
-        self.state_file.parent.mkdir(parents=True, exist_ok=True)
-        self.state_file.write_text(json.dumps({"days": self.days, "oneoffs": self.oneoffs}))
+        self._save()
         if self.timer:
             self.timer.cancel()
         self.timer = threading.Timer(self.delay, self.flush)
         self.timer.daemon = True
         self.timer.start()
+
+    def _save(self):
+        atomic_write(self.state_file, json.dumps({"days": self.days, "oneoffs": self.oneoffs}, ensure_ascii=False))
 
     def flush(self) -> dict:
         with self.lock:
@@ -86,13 +93,13 @@ class Store:
                 paths = [V.write_day(self.vault, cfg, date.fromisoformat(k), rec) for k, rec in sorted(days.items())]
                 if oneoffs:
                     p = self.vault / C.HABITS_NOTE
-                    t = p.read_text()
+                    t, nl = read(p)
                     for label, (done, d) in oneoffs.items():
                         try:
                             t = C.set_oneoff(t, label, done, date.fromisoformat(d))
                         except KeyError:
                             pass   # renamed in the note meanwhile: the note wins
-                    p.write_text(t)
+                    atomic_write(p, t, nl)
                     paths.append(p)
                 return paths
 
@@ -112,6 +119,6 @@ class Store:
             for k, val in oneoffs.items():
                 if self.oneoffs.get(k) == val:
                     del self.oneoffs[k]
-            self.state_file.write_text(json.dumps({"days": self.days, "oneoffs": self.oneoffs}))
+            self._save()
             self.last = res
             return res

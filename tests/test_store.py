@@ -43,6 +43,18 @@ class TestStore(unittest.TestCase):
         s2.flush()
         self.assertIn("> x", (self.vault / f"{v.DAILY}/2026-12-07.md").read_text())
 
+    def test_corrupt_queue_is_kept_not_dropped(self):
+        self.state.write_text('{"days": {"2026-12-07": ')
+        s = Store(self.vault, self.state, sync=None, delay=5)
+        self.assertEqual(s.pending(), 0)
+        kept = list(self.tmp.glob("state.json.corrupt-*")); self.assertEqual(len(kept), 1)
+        self.assertEqual(kept[0].read_text(), '{"days": {"2026-12-07": ')
+
+    def test_crlf_habits_note_stays_crlf(self):
+        p = self.vault / C.HABITS_NOTE; p.write_bytes(p.read_bytes().replace(b"\n", b"\r\n"))
+        self.s.put_oneoff("Task one", True, date(2026, 12, 20)); self.s.flush()
+        b = p.read_bytes(); self.assertIn(b"- [x] Task one \xe2\x9c\x85 2026-12-20\r\n", b); self.assertNotIn(b"\n", b.replace(b"\r\n", b""))
+
     def test_failed_sync_keeps_queue(self):
         def boom(vault, write, msg): raise RuntimeError("disk")
         s = Store(self.vault, self.state, sync=boom, delay=5)

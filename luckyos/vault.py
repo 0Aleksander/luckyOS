@@ -6,6 +6,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from . import logic
+from .fsutil import atomic_write, read
 
 START = "<!-- checkin:start"
 END = "<!-- checkin:end -->"
@@ -92,9 +93,8 @@ def normalise(rec) -> dict:
 
 def write_day(vault: Path, cfg: dict, day: date, rec: dict) -> Path:
     p = daily_path(vault, day)
-    text = p.read_text() if p.exists() else f"# {day.isoformat()}\n\n"
-    p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(upsert(text, render_day(cfg, day, rec)))
+    text, nl = read(p) if p.exists() else (f"# {day.isoformat()}\n\n", "\n")
+    atomic_write(p, upsert(text, render_day(cfg, day, rec)), nl)
     return p
 
 

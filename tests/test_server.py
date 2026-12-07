@@ -71,6 +71,9 @@ class TestServer(unittest.TestCase):
         s, b = self.req("/api/task", {"path": "Deck.md", "text": "Old one", "done": False}); self.assertEqual(s, 200, b)
         self.assertIn("- [ ] Old one\n", n.read_text())
         s, _ = self.req("/api/task", {"path": "Deck.md", "text": "nope", "done": True}); self.assertEqual(s, 400)
+        c = self.vault / "Crlf.md"; c.write_bytes(b"# C\r\n\r\n- [ ] win\r\n")
+        s, b = self.req("/api/task", {"path": "Crlf.md", "text": "win", "done": True}); self.assertEqual(s, 200, b)
+        self.assertTrue(c.read_bytes().startswith(b"# C\r\n\r\n- [x] win ")); self.assertTrue(c.read_bytes().endswith(b"\r\n"))
         s, _ = self.req("/api/task", {"path": "../x.md", "text": "Old one", "done": True}); self.assertEqual(s, 400)
 
     def test_surrogate_note_rejected_before_queue(self):

@@ -13,6 +13,7 @@ from urllib.parse import parse_qs, quote, unquote, urlparse
 sys.path.insert(0, str(Path(__file__).parent))
 from luckyos import config as C, logic as L, vault as V  # noqa: E402
 from luckyos.gitsync import sync  # noqa: E402
+from luckyos.fsutil import atomic_write, read  # noqa: E402
 from luckyos.store import Store  # noqa: E402
 
 ROOT = Path(__file__).parent
@@ -111,12 +112,13 @@ TASK = re.compile(r"^(\s*[-*] )\[( |x|X)\] (.*?)(?: ✅ \d{4}-\d{2}-\d{2})?\s*$"
 
 def tick_task(p: Path, text: str, done: bool) -> bool:
     """Flip one `- [ ]` line in a vault note, found by its text (not its line number, so edits elsewhere are safe)."""
-    lines = p.read_text().split("\n")
+    body, nl = read(p)
+    lines = body.split("\n")
     for i, line in enumerate(lines):
         m = TASK.match(line)
         if m and m.group(3).strip() == text.strip():
             lines[i] = f"{m.group(1)}[x] {m.group(3)} ✅ {today().isoformat()}" if done else f"{m.group(1)}[ ] {m.group(3)}"
-            p.write_text("\n".join(lines))
+            atomic_write(p, "\n".join(lines), nl)
             return True
     return False
 
