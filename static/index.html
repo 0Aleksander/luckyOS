@@ -354,7 +354,7 @@ function route(){if(!H)return;const[id,sub]=decodeURIComponent(location.hash.sli
   $('#hpic').src=art(P);$('#hpic').style.objectPosition=P.focus||'50% 35%';$('#hero').classList.toggle('noart',!P.picture);$('#hk').textContent=P.title;$('#ht').textContent=P.line||P.title;$('#hc').textContent=P.art?P.art+(P.artist?' · '+P.artist:''):'';
   const ck=P.opens=='checklist';$('#tabs').hidden=!ck;$('#sync').hidden=!ck;document.body.classList.toggle('wide',!ck);
   if(ck){tab=TABS.some(t=>t[0]==sub)?sub:'today';S?render():load()}else{$('#tabs').innerHTML='';loadNote(P.opens)}scrollTo({top:0})}
-addEventListener('hashchange',route);
+addEventListener('hashchange',()=>route()); // looked up on each change: later code wraps route (the dock)
 let drag=0;
 document.addEventListener('click',e=>{const z=document.getElementById('zoom');if(z){z.remove();return}const m=e.target.closest('.mdv pre.mermaid');if(!m||!m.querySelector('svg'))return;const d=document.createElement('div');d.id='zoom';d.title='Click or Esc to close';d.append(m.querySelector('svg').cloneNode(true));document.body.append(d)});
 addEventListener('keydown',e=>{if(e.key=='Escape'&&document.getElementById('zoom')){e.stopImmediatePropagation();document.getElementById('zoom').remove()}},true);
