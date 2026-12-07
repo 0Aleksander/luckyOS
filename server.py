@@ -127,6 +127,11 @@ def note_path(rel: str):
     return None
 
 
+BACK_BAR = (b'<a href="/#home" target="_self" style="position:fixed;top:14px;left:14px;z-index:999;'
+            b'font:600 14px system-ui,sans-serif;color:#051712;background:#EFB94A;border-radius:99px;'
+            b'padding:8px 16px;text-decoration:none;box-shadow:0 4px 14px rgba(0,0,0,.4)">&larr; luckyOS</a>')
+
+
 def page_path(rel: str):
     """A vault .html page by its exact path (no searching, no dot folders), or None."""
     rel = rel.strip()
@@ -329,7 +334,11 @@ class Handler(BaseHTTPRequestHandler):
                 p = page_path(q.get("path", [""])[0])
                 if not p:
                     return self._send(404, {"error": "not found"})
-                return self._send(200, p.read_bytes(), TYPES[".html"], {"Content-Security-Policy": VAULT_PAGE_CSP})
+                body = p.read_bytes()
+                if q.get("full", [""])[0] == "1":   # opened on its own: a way back to luckyOS home
+                    body, n = re.subn(rb"(<body[^>]*>)", lambda m: m.group(1) + BACK_BAR, body, count=1, flags=re.I)
+                    body = body if n else BACK_BAR + body
+                return self._send(200, body, TYPES[".html"], {"Content-Security-Policy": VAULT_PAGE_CSP})
             if url.path.startswith("/art/"):
                 p = art_path(unquote(url.path[5:]))
                 return self._art(p) if p else self._send(404, {"error": "not found"})

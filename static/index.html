@@ -334,9 +334,9 @@ function steppers(){document.querySelectorAll('#view .stepper').forEach(el=>fetc
   el.querySelector('.st-txt').onclick=()=>el.classList.toggle('notxt');
   el.querySelector('.st-full').onclick=()=>document.fullscreenElement?document.exitFullscreen():el.requestFullscreen&&el.requestFullscreen();
   show()}).catch(e=>toast('Steps didn’t load',e.message)))}
-/* A vault HTML page (the Diploma control center): its own tabs and scripts, sandboxed, read fresh from the vault each time */
+/* A vault HTML page (a deck or control center): its own tabs and scripts, sandboxed, read fresh from the vault each time */
 function loadPage(path){const u='/page?path='+encodeURIComponent(path);
-  $('#view').innerHTML=`<div class="mapbar"><span class="sub">${esc(path)} · live from the vault</span><a class="pill wide-btn" href="${u}" target="_blank" rel="noopener">Open full page</a></div><iframe class="vpage" src="${u}" title="${esc(P.title)}" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"></iframe>`}
+  $('#view').innerHTML=`<div class="mapbar"><span class="sub">${esc(path)} · live from the vault</span><a class="pill wide-btn" href="${u}&full=1">Open full page</a></div><iframe class="vpage" src="${u}" title="${esc(P.title)}" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"></iframe>`}
 function loadNote(path){$('#view').innerHTML='<p class="sub">Reading the vault…</p>';
   fetch('/api/note?path='+encodeURIComponent(path)).then(r=>r.json()).then(d=>{if(!P||P.opens!=path)return;
     $('#view').innerHTML=d.missing?`<h1>${esc(P.title)}</h1><p class="sub">There’s no ${esc(d.missing)} in the vault yet. Fix the path in the luckyOS home note.</p>`:

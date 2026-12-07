@@ -113,6 +113,9 @@ class TestServer(unittest.TestCase):
         self.assertIn(b"<p>deck</p>", b)
         self.assertTrue(csp.startswith("sandbox allow-scripts "), csp); self.assertNotIn("allow-same-origin", csp)
         self.assertIn("connect-src 'none'", csp)
+        self.assertNotIn(b"luckyOS</a>", b)   # framed: no back button
+        s, b = self.req("/page?path=Proj%2FDeck.html&full=1"); self.assertEqual(s, 200)
+        self.assertIn(b'<a href="/#home" target="_self"', b)   # on its own: a way home
         out = self.tmp / "out.html"; out.write_text("secret")
         (self.vault / "Leak.html").symlink_to(out)
         (self.vault / ".obsidian").mkdir(exist_ok=True); (self.vault / ".obsidian/x.html").write_text("x")
