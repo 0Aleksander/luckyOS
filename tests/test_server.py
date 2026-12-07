@@ -66,13 +66,14 @@ class TestServer(unittest.TestCase):
 
     def test_task_tick_in_note(self):
         n = self.vault / "Deck.md"; n.write_text("# Deck\n\n- [ ] **Send plan** to Sam\n- [x] Old one ✅ 2026-12-01\n")
-        s, b = self.req("/api/task", {"path": "Deck.md", "text": "**Send plan** to Sam", "done": True}); self.assertEqual(s, 200, b)
+        s, b = self.req("/api/task", {"path": "Deck.md", "n": 0, "text": "**Send plan** to Sam", "done": True}); self.assertEqual(s, 200, b)
+        self.assertIn("[x] **Send plan**", json.loads(b)["md"]); self.req("/api/sync", {})
         self.assertRegex(n.read_text(), r"- \[x\] \*\*Send plan\*\* to Sam ✅ \d{4}-\d{2}-\d{2}")
-        s, b = self.req("/api/task", {"path": "Deck.md", "text": "Old one", "done": False}); self.assertEqual(s, 200, b)
+        s, b = self.req("/api/task", {"path": "Deck.md", "n": 1, "text": "Old one", "done": False}); self.assertEqual(s, 200, b); self.req("/api/sync", {})
         self.assertIn("- [ ] Old one\n", n.read_text())
-        s, _ = self.req("/api/task", {"path": "Deck.md", "text": "nope", "done": True}); self.assertEqual(s, 400)
+        s, _ = self.req("/api/task", {"path": "Deck.md", "n": 0, "text": "nope", "done": True}); self.assertEqual(s, 409)
         c = self.vault / "Crlf.md"; c.write_bytes(b"# C\r\n\r\n- [ ] win\r\n")
-        s, b = self.req("/api/task", {"path": "Crlf.md", "text": "win", "done": True}); self.assertEqual(s, 200, b)
+        s, b = self.req("/api/task", {"path": "Crlf.md", "n": 0, "text": "win", "done": True}); self.assertEqual(s, 200, b); self.req("/api/sync", {})
         self.assertTrue(c.read_bytes().startswith(b"# C\r\n\r\n- [x] win ")); self.assertTrue(c.read_bytes().endswith(b"\r\n"))
         s, _ = self.req("/api/task", {"path": "../x.md", "text": "Old one", "done": True}); self.assertEqual(s, 400)
 
@@ -101,7 +102,7 @@ class TestServer(unittest.TestCase):
             s, b = self.req("/api/oneoff", {"label": "Task one", "done": True})
             self.assertEqual(s, 500, b); self.assertNotIn(b"unknown one-off", b); json.loads(b)
             h.write_text("no json here")
-            s, b = self.req("/api/task", {"path": "T.md", "text": "one", "done": True}); self.assertEqual(s, 200, b)
+            s, b = self.req("/api/task", {"path": "T.md", "n": 0, "text": "one", "done": True}); self.assertEqual(s, 200, b)
         finally:
             h.write_text(good)
 

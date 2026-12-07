@@ -4,6 +4,7 @@ import re
 import os
 import subprocess
 import sys
+import threading
 import traceback
 from datetime import date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -11,7 +12,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
 sys.path.insert(0, str(Path(__file__).parent))
-from luckyos import config as C, logic as L, vault as V  # noqa: E402
+from luckyos import config as C, logic as L, tasks as T, vault as V  # noqa: E402
 from luckyos.gitsync import sync  # noqa: E402
 from luckyos.fsutil import atomic_write, read  # noqa: E402
 from luckyos.store import Store  # noqa: E402
@@ -97,30 +98,14 @@ def note_path(rel: str):
     return hits[0] if hits else None
 
 
+def rel_of(p: Path) -> str:
+    return str(p.resolve().relative_to(VAULT.resolve()))
+
+
 def read_note(p: Path) -> dict:
-    """Markdown of a vault note without its frontmatter, for the page to render."""
-    text = p.read_text()
-    if text.startswith("---\n"):
-        end = text.find("\n---", 4)
-        if end != -1:
-            text = text[end + 4:].lstrip("\n")
-    return {"md": text, "updated": datetime.fromtimestamp(p.stat().st_mtime).isoformat(timespec="minutes")}
-
-
-TASK = re.compile(r"^(\s*[-*] )\[( |x|X)\] (.*?)(?: ✅ \d{4}-\d{2}-\d{2})?\s*$")
-
-
-def tick_task(p: Path, text: str, done: bool) -> bool:
-    """Flip one `- [ ]` line in a vault note, found by its text (not its line number, so edits elsewhere are safe)."""
-    body, nl = read(p)
-    lines = body.split("\n")
-    for i, line in enumerate(lines):
-        m = TASK.match(line)
-        if m and m.group(3).strip() == text.strip():
-            lines[i] = f"{m.group(1)}[x] {m.group(3)} ✅ {today().isoformat()}" if done else f"{m.group(1)}[ ] {m.group(3)}"
-            atomic_write(p, "\n".join(lines), nl)
-            return True
-    return False
+    """Markdown of a vault note without its frontmatter, with queued task ticks applied, for the page."""
+    text = STORE.overlay(rel_of(p), read(p)[0])
+    return {"md": T.strip_frontmatter(text), "updated": datetime.fromtimestamp(p.stat().st_mtime).isoformat(timespec="minutes")}
 
 
 def today() -> date:
@@ -291,7 +276,7 @@ class Handler(BaseHTTPRequestHandler):
                     p = note_path(q.get("path", [""])[0])
                 if not p:
                     return self._send(404, {"error": "unknown target"})
-                STORE.flush()
+                threading.Thread(target=STORE.flush, daemon=True).start()   # never git in a request thread
                 subprocess.run(["open", "obsidian://open?path=" + quote(str(p))], check=False)
                 return self._send(204)
         except ValueError as e:
@@ -313,21 +298,20 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(min(n, 200_000)) or b"null")
             if path == "/api/task":
                 if not isinstance(body, dict) or not isinstance(body.get("text"), str) or not isinstance(body.get("done"), bool):
-                    raise ValueError("path, text and done required")
+                    raise ValueError("path, n, text and done required")
+                n = body.get("n", -1)
+                if isinstance(n, bool) or not isinstance(n, int):
+                    raise ValueError("n must be a number")
                 p = note_path(str(body.get("path", "")))
                 if not p:
                     raise ValueError("no such note")
-                if os.environ.get("LUCKYOS_NO_GIT"):
-                    found = tick_task(p, body["text"], body["done"])
-                    res = {}
-                else:
-                    hit = []
-                    res = sync(VAULT, lambda: (hit.append(tick_task(p, body["text"], body["done"])), [p])[1],
-                               f"luckyOS: {'done' if body['done'] else 'reopened'} in {p.stem}")
-                    found = bool(hit and hit[0])
-                if not found:
-                    raise ValueError("task not found in the note")
-                return self._send(200, {"ok": True, **read_note(p), **res})
+                rel = rel_of(p)
+                try:
+                    k = T.locate(STORE.overlay(rel, read(p)[0]), n, check_text(body["text"], "task", 5000))
+                except T.TaskMoved:
+                    return self._send(409, {"error": "that task changed in the note, reload"})
+                STORE.put_task(rel, k, body["text"], body["done"], today())
+                return self._send(200, {"ok": True, **read_note(p)})
             if path == "/api/day":
                 d, rec = validate_day(STORE.cfg(), body)
                 STORE.put_day(d, rec)

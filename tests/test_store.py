@@ -1,4 +1,4 @@
-import shutil, tempfile, time, unittest
+import shutil, subprocess, tempfile, threading, time, unittest
 from datetime import date
 from pathlib import Path
 from luckyos.store import Store
@@ -66,5 +66,40 @@ class TestStore(unittest.TestCase):
             s = Store(self.vault, self.state, sync=lambda v, w, m, t=(): (w(), res)[1], delay=5)
             s.put_day(date(2026, 12, 7), {"done": {"alpha": 1}, "note": "", "routine": None}); s.timer.cancel()
             self.assertEqual(s.flush(), res); self.assertEqual(s.pending(), 1); s.timer.cancel()
+
+    def test_reads_dont_wait_for_git(self):
+        def slow(vault, write, msg, targets=()):
+            write(); time.sleep(2); return {"committed": True, "pushed": True, "error": None}
+        s = Store(self.vault, self.state, sync=slow, delay=5)
+        s.put_day(date(2026, 12, 7), {"done": {"alpha": 1}, "note": "", "routine": None}); s.timer.cancel()
+        th = threading.Thread(target=s.flush); th.start(); time.sleep(0.3)
+        t0 = time.time()
+        s.day(date(2026, 12, 7)); s.records(date(2026, 12, 1), date(2026, 12, 8)); s.cfg(); s.pending()
+        s.put_day(date(2026, 12, 8), {"done": {"alpha": 1}, "note": "", "routine": None}); s.timer.cancel()
+        self.assertLess(time.time() - t0, 0.2)
+        th.join(); self.assertEqual(s.pending(), 1)   # the newer day stays queued
+
+    def test_parallel_ticks_and_flushes_one_git_at_a_time(self):
+        from luckyos import gitsync as G
+        run = lambda *a, cwd=None: subprocess.run(["git", *a], cwd=cwd, check=True, capture_output=True)
+        remote = self.tmp / "r.git"; run("init", "-q", "--bare", "-b", "main", str(remote))
+        run("init", "-q", "-b", "main", cwd=self.vault)
+        for a in (("config", "user.email", "t@t"), ("config", "user.name", "t"), ("remote", "add", "origin", str(remote))): run(*a, cwd=self.vault)
+        (self.vault / "N.md").write_text("- [ ] one\n- [ ] two\n")
+        run("add", "-A", cwd=self.vault); run("commit", "-qm", "init", cwd=self.vault); run("push", "-q", "-u", "origin", "main", cwd=self.vault)
+        active, peak = [0], [0]
+        def tracked(vault, write, msg, targets=()):
+            def w():
+                active[0] += 1; peak[0] = max(peak[0], active[0]); time.sleep(0.2); out = write(); active[0] -= 1; return out
+            return G.sync(vault, w, msg, targets)
+        s = Store(self.vault, self.state, sync=tracked, delay=60)
+        ts = [threading.Thread(target=s.put_task, args=("N.md", i, t, True, date(2026, 12, 7))) for i, t in enumerate(("one", "two"))]
+        ts += [threading.Thread(target=s.flush) for _ in range(3)]
+        [t.start() for t in ts]; [t.join() for t in ts]
+        s.flush(); s.timer and s.timer.cancel()
+        self.assertEqual(peak[0], 1)
+        self.assertEqual((self.vault / "N.md").read_text(), "- [x] one ✅ 2026-12-07\n- [x] two ✅ 2026-12-07\n")
+        self.assertEqual(s.pending(), 0)
+        self.assertEqual(subprocess.run(["git", "status", "--porcelain"], cwd=self.vault, capture_output=True, text=True).stdout.strip(), "")
 
 if __name__ == "__main__": unittest.main()

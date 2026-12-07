@@ -1,8 +1,11 @@
-"""Ticks save instantly to a local queue; the vault gets them in one commit after a quiet minute.
+"""Every save goes to a local queue first; the vault gets it in one commit after a quiet minute.
 
-Why: a commit per tick would flood the vault history, and writing the note only
-inside sync() (after a pull) means a bot editing the same daily note can't cause
-a conflict. The queue survives a crash because it's kept in a JSON file.
+Why: a commit per tick would flood the vault history, and writing notes only inside sync()
+(after getting up to date) means a bot editing the same note can't cause a conflict.
+The queue is a JSON file, so it survives a crash, and it's kept until the push succeeds.
+
+Locks: self.lock guards the queue in memory and is only ever held for a moment.
+Git work happens outside it (gitsync.GIT_LOCK serialises that), so the page never waits on the network.
 """
 import json
 import sys
@@ -11,50 +14,74 @@ import time
 from datetime import date
 from pathlib import Path
 
-from . import config as C, vault as V
+from . import config as C, tasks as T, vault as V
 from .fsutil import atomic_write, read
 
 
 class Store:
     def __init__(self, vault: Path, state_file: Path, sync=None, delay: float = 60):
-        self.vault, self.state_file, self.sync, self.delay = vault, state_file, sync, delay
+        self.vault, self.state_file, self.sync, self.delay = Path(vault).resolve(), state_file, sync, delay
         self.lock = threading.RLock()
         self.timer = None
         self.last = None   # result of the last flush
-        self.days, self.oneoffs = {}, {}
+        self.days, self.oneoffs, self.tasks = {}, {}, {}
         if state_file.exists():
             try:
                 s = json.loads(state_file.read_text())
                 self.days = {k: V.normalise(r) for k, r in (s.get("days") or {}).items()}
                 self.oneoffs = s.get("oneoffs") or {}
-            except (ValueError, AttributeError, UnicodeDecodeError) as e:   # keep it for a human, never drop it
+                self.tasks = {self._tkey(t[0], t[1], t[2]): [bool(t[3]), t[4]] for t in s.get("tasks") or []}
+            except (ValueError, AttributeError, UnicodeDecodeError, TypeError, IndexError) as e:
                 bad = state_file.with_name(f"{state_file.name}.corrupt-{time.strftime('%Y%m%d-%H%M%S')}")
-                state_file.rename(bad)
+                state_file.rename(bad)   # keep it for a human, never drop it
                 print(f"luckyOS: queue file was unreadable ({e}), kept as {bad}", file=sys.stderr, flush=True)
 
-    # ---- reads (queue wins over the vault) ----
+    @staticmethod
+    def _tkey(rel: str, n: int, text: str) -> str:
+        return json.dumps([rel, int(n), text], ensure_ascii=False)
+
+    # ---- reads (the queue wins over the vault) ----
     def cfg(self) -> dict:
         cfg = C.load(self.vault)
+        with self.lock:
+            q = dict(self.oneoffs)
         for o in cfg["oneoffs"]:
-            if o["label"] in self.oneoffs:
-                done, d = self.oneoffs[o["label"]]
+            if o["label"] in q:
+                done, d = q[o["label"]]
                 o["done"], o["date"] = done, d if done else None
         return cfg
 
     def records(self, a: date, b: date) -> dict:
+        r = V.records(self.vault, a, b)
         with self.lock:
-            r = V.records(self.vault, a, b)
             for k, rec in self.days.items():
                 if a.isoformat() <= k <= b.isoformat():
                     r[k] = rec
-            return r
+        return r
 
     def day(self, d: date) -> dict:
         with self.lock:
-            return self.days.get(d.isoformat()) or V.read_day(self.vault, d) or {"done": {}, "note": "", "routine": None}
+            q = self.days.get(d.isoformat())
+        return q or V.read_day(self.vault, d) or {"done": {}, "note": "", "routine": None}
+
+    def overlay(self, rel: str, text: str) -> str:
+        """A note's text with its queued task ticks applied, so the page sees them before they're written."""
+        with self.lock:
+            mine = [(json.loads(k), v) for k, v in self.tasks.items() if json.loads(k)[0] == rel]
+        return self._apply(text, mine)
+
+    @staticmethod
+    def _apply(text: str, items) -> str:
+        for (rel, n, want), (done, d) in items:
+            try:
+                text = T.set_task(text, n, want, done, date.fromisoformat(d))
+            except T.TaskMoved:
+                pass   # edited away meanwhile: the note wins
+        return text
 
     def pending(self) -> int:
-        return len(self.days) + len(self.oneoffs)
+        with self.lock:
+            return len(self.days) + len(self.oneoffs) + len(self.tasks)
 
     # ---- writes ----
     def put_day(self, d: date, rec: dict):
@@ -63,10 +90,15 @@ class Store:
             self._changed()
 
     def put_oneoff(self, label: str, done: bool, d: date):
+        if label not in [o["label"] for o in C.load(self.vault)["oneoffs"]]:
+            raise C.UnknownOneOff(label)
         with self.lock:
-            if label not in [o["label"] for o in C.load(self.vault)["oneoffs"]]:
-                raise C.UnknownOneOff(label)
             self.oneoffs[label] = [done, d.isoformat()]
+            self._changed()
+
+    def put_task(self, rel: str, n: int, text: str, done: bool, d: date):
+        with self.lock:
+            self.tasks[self._tkey(rel, n, text)] = [done, d.isoformat()]
             self._changed()
 
     def _changed(self, delay=None):
@@ -74,61 +106,81 @@ class Store:
         self._schedule(self.delay if delay is None else delay)
 
     def _schedule(self, delay):
-        if self.timer:
-            self.timer.cancel()
-        self.timer = threading.Timer(delay, self.flush)
-        self.timer.daemon = True
-        self.timer.start()
+        with self.lock:
+            if self.timer:
+                self.timer.cancel()
+            self.timer = threading.Timer(delay, self.flush)
+            self.timer.daemon = True
+            self.timer.start()
 
     def _save(self):
-        atomic_write(self.state_file, json.dumps({"days": self.days, "oneoffs": self.oneoffs}, ensure_ascii=False))
+        with self.lock:
+            s = {"days": self.days, "oneoffs": self.oneoffs,
+                 "tasks": [[*json.loads(k), *v] for k, v in self.tasks.items()]}
+            atomic_write(self.state_file, json.dumps(s, ensure_ascii=False))
 
+    # ---- flush: snapshot (locked) → write + git (unlocked) → reconcile (locked) ----
     def flush(self) -> dict:
         with self.lock:
             if self.timer:
                 self.timer.cancel(); self.timer = None
-            if not self.pending():
+            if not (self.days or self.oneoffs or self.tasks):
                 return self.last or {"pushed": True, "committed": False, "error": None}
-            days, oneoffs = dict(self.days), dict(self.oneoffs)
+            days, oneoffs, tasks = dict(self.days), dict(self.oneoffs), dict(self.tasks)
+        by_note = {}
+        for k, v in tasks.items():
+            key = json.loads(k)
+            by_note.setdefault(key[0], []).append((key, v))
 
-            def write():
+        def write():
+            paths = []
+            if days:
                 cfg = C.load(self.vault)
-                paths = [V.write_day(self.vault, cfg, date.fromisoformat(k), rec) for k, rec in sorted(days.items())]
-                if oneoffs:
-                    p = self.vault / C.HABITS_NOTE
-                    t, nl = read(p)
-                    for label, (done, d) in oneoffs.items():
-                        try:
-                            t = C.set_oneoff(t, label, done, date.fromisoformat(d))
-                        except KeyError:
-                            pass   # renamed in the note meanwhile: the note wins
-                    atomic_write(p, t, nl)
-                    paths.append(p)
-                return paths
+                paths += [V.write_day(self.vault, cfg, date.fromisoformat(k), rec) for k, rec in sorted(days.items())]
+            if oneoffs:
+                p = self.vault / C.HABITS_NOTE
+                t, nl = read(p)
+                for label, (done, d) in oneoffs.items():
+                    try:
+                        t = C.set_oneoff(t, label, done, date.fromisoformat(d))
+                    except KeyError:
+                        pass   # renamed in the note meanwhile: the note wins
+                atomic_write(p, t, nl)
+                paths.append(p)
+            for rel, items in by_note.items():
+                p = self.vault / rel
+                if not p.is_file():
+                    continue
+                t, nl = read(p)
+                new = self._apply(t, items)
+                if new != t:
+                    atomic_write(p, new, nl)
+                paths.append(p)
+            return paths
 
-            msg = "Lock-in " + (max(days) if days else "one-offs")
-            targets = [V.daily_path(self.vault, date.fromisoformat(k)) for k in days] + ([self.vault / C.HABITS_NOTE] if oneoffs else [])
-            try:
-                if self.sync:
-                    res = self.sync(self.vault, write, msg, targets)
-                else:
-                    write(); res = {"committed": False, "pushed": False, "error": "git off"}
-            except Exception as e:  # keep the queue, try again later
-                self.last = {"committed": False, "pushed": False, "error": f"{type(e).__name__}: {e}"}
-                self._schedule(max(self.delay * 5, 30))
-                return self.last
-            self.last = res
-            if self.sync and not res.get("pushed"):
-                # not on the remote yet: keep it queued. write() is idempotent, so the next sync simply
-                # writes it again, even if a bot's commit forced us to drop our unpushed one.
-                self._schedule(max(self.delay * 5, 30))
-                return res
-            # on the remote (or git is off and it's written): drop what we flushed, keep newer edits
-            for k, rec in days.items():
-                if self.days.get(k) == rec:
-                    del self.days[k]
-            for k, val in oneoffs.items():
-                if self.oneoffs.get(k) == val:
-                    del self.oneoffs[k]
-            self._save()
+        parts = ([max(days)] if days else []) + (["one-offs"] if oneoffs else []) + [Path(r).stem for r in by_note]
+        msg = ("Lock-in " if days or oneoffs else "luckyOS: ticks in ") + ", ".join(parts[:3]) + (" …" if len(parts) > 3 else "")
+        targets = [V.daily_path(self.vault, date.fromisoformat(k)) for k in days] + \
+                  ([self.vault / C.HABITS_NOTE] if oneoffs else []) + [self.vault / r for r in by_note]
+        try:
+            if self.sync:
+                res = self.sync(self.vault, write, msg, targets)
+            else:
+                write(); res = {"committed": False, "pushed": False, "error": "git off"}
+        except Exception as e:  # keep the queue, try again later
+            self.last = {"committed": False, "pushed": False, "error": f"{type(e).__name__}: {e}"}
+            self._schedule(max(self.delay * 5, 30))
+            return self.last
+        self.last = res
+        if self.sync and not res.get("pushed"):
+            # not on the remote yet: keep it queued. write() is idempotent, so the next sync simply
+            # writes it again, even if a bot's commit forced us to drop our unpushed one.
+            self._schedule(max(self.delay * 5, 30))
             return res
+        with self.lock:   # on the remote (or git is off and it's written): drop what we flushed, keep newer edits
+            for q, snap in ((self.days, days), (self.oneoffs, oneoffs), (self.tasks, tasks)):
+                for k, v in snap.items():
+                    if q.get(k) == v:
+                        del q[k]
+            self._save()
+        return res
