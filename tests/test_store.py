@@ -12,7 +12,7 @@ class TestStore(unittest.TestCase):
         (self.vault / C.HABITS_NOTE).write_text(NOTE)
         self.state = self.tmp / "state.json"
         self.calls = []
-        def fake_sync(vault, write, msg):
+        def fake_sync(vault, write, msg, targets=()):
             write(); self.calls.append(msg); return {"committed": True, "pushed": True, "error": None}
         self.s = Store(self.vault, self.state, sync=fake_sync, delay=0.2)
     def tearDown(self): shutil.rmtree(self.tmp)
@@ -56,9 +56,15 @@ class TestStore(unittest.TestCase):
         b = p.read_bytes(); self.assertIn(b"- [x] Task one \xe2\x9c\x85 2026-12-20\r\n", b); self.assertNotIn(b"\n", b.replace(b"\r\n", b""))
 
     def test_failed_sync_keeps_queue(self):
-        def boom(vault, write, msg): raise RuntimeError("disk")
+        def boom(vault, write, msg, targets=()): raise RuntimeError("disk")
         s = Store(self.vault, self.state, sync=boom, delay=5)
         s.put_day(date(2026, 12, 7), {"done": {"alpha": 1}, "note": "", "routine": None}); s.timer.cancel()
-        self.assertEqual(s.flush()["error"], "disk"); self.assertEqual(s.pending(), 1)
+        self.assertEqual(s.flush()["error"], "RuntimeError: disk"); self.assertEqual(s.pending(), 1)
+
+    def test_failed_commit_or_push_keeps_queue(self):
+        for res in ({"committed": False, "pushed": False, "error": "git commit: boom"}, {"committed": True, "pushed": False, "error": "offline"}):
+            s = Store(self.vault, self.state, sync=lambda v, w, m, t=(): (w(), res)[1], delay=5)
+            s.put_day(date(2026, 12, 7), {"done": {"alpha": 1}, "note": "", "routine": None}); s.timer.cancel()
+            self.assertEqual(s.flush(), res); self.assertEqual(s.pending(), 1); s.timer.cancel()
 
 if __name__ == "__main__": unittest.main()

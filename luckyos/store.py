@@ -69,11 +69,14 @@ class Store:
             self.oneoffs[label] = [done, d.isoformat()]
             self._changed()
 
-    def _changed(self):
+    def _changed(self, delay=None):
         self._save()
+        self._schedule(self.delay if delay is None else delay)
+
+    def _schedule(self, delay):
         if self.timer:
             self.timer.cancel()
-        self.timer = threading.Timer(self.delay, self.flush)
+        self.timer = threading.Timer(delay, self.flush)
         self.timer.daemon = True
         self.timer.start()
 
@@ -104,15 +107,23 @@ class Store:
                 return paths
 
             msg = "Lock-in " + (max(days) if days else "one-offs")
+            targets = [V.daily_path(self.vault, date.fromisoformat(k)) for k in days] + ([self.vault / C.HABITS_NOTE] if oneoffs else [])
             try:
                 if self.sync:
-                    res = self.sync(self.vault, write, msg)
+                    res = self.sync(self.vault, write, msg, targets)
                 else:
                     write(); res = {"committed": False, "pushed": False, "error": "git off"}
-            except Exception as e:  # keep the queue, try again next time
-                self.last = {"committed": False, "pushed": False, "error": str(e)}
+            except Exception as e:  # keep the queue, try again later
+                self.last = {"committed": False, "pushed": False, "error": f"{type(e).__name__}: {e}"}
+                self._schedule(max(self.delay * 5, 30))
                 return self.last
-            # written (and committed if git is on): drop what we flushed, keep newer edits
+            self.last = res
+            if self.sync and not res.get("pushed"):
+                # not on the remote yet: keep it queued. write() is idempotent, so the next sync simply
+                # writes it again, even if a bot's commit forced us to drop our unpushed one.
+                self._schedule(max(self.delay * 5, 30))
+                return res
+            # on the remote (or git is off and it's written): drop what we flushed, keep newer edits
             for k, rec in days.items():
                 if self.days.get(k) == rec:
                     del self.days[k]
@@ -120,5 +131,4 @@ class Store:
                 if self.oneoffs.get(k) == val:
                     del self.oneoffs[k]
             self._save()
-            self.last = res
             return res
