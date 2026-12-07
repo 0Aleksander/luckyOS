@@ -1,6 +1,7 @@
 """luckyOS: the Harada lock-in checklist, served on the Mac only. The vault is the database."""
 import json
 import re
+import secrets
 import os
 import subprocess
 import sys
@@ -31,6 +32,11 @@ STORE = Store(VAULT, STATE, sync=None if os.environ.get("LUCKYOS_NO_GIT") else s
 HOME_NOTE = os.environ.get("LUCKYOS_HOME_NOTE", "luckyOS/home.md")
 ART_DIR = os.environ.get("LUCKYOS_ART_DIR", "luckyOS/art")
 HEALTH_NOTE = os.environ.get("LUCKYOS_HEALTH_NOTE", "Health log.md")
+PAGE_CSP = ("default-src 'self'; script-src 'nonce-{nonce}' https://cdn.jsdelivr.net; "
+            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; "
+            "img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; "
+            "form-action 'none'; frame-ancestors 'none'")
+ART_CSP = "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:"
 IMAGES = {".jpg", ".jpeg", ".png", ".webp", ".svg"}
 
 
@@ -234,18 +240,38 @@ class Handler(BaseHTTPRequestHandler):
         host = (self.headers.get("Host") or "").rsplit(":", 1)[0]
         return host in ("localhost", "127.0.0.1")
 
-    def _send(self, code, body=b"", ctype="application/json"):
+    def _send(self, code, body=b"", ctype="application/json", headers=None):
         if isinstance(body, (dict, list)):
             body = json.dumps(body, ensure_ascii=False).encode()
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        for k, v in (headers or {}).items():
+            self.send_header(k, v)
         self.end_headers()
         self.wfile.write(body)
 
-    def _file(self, p: Path):
-        self._send(200, p.read_bytes(), TYPES.get(p.suffix, "application/octet-stream"))
+    def _page(self):
+        """index.html with a fresh nonce: only its own script runs (and the pinned diagram library)."""
+        nonce = secrets.token_urlsafe(16)
+        html = (STATIC / "index.html").read_text().replace("<script>", f'<script nonce="{nonce}">', 1)
+        self._send(200, html.encode(), TYPES[".html"], {"Content-Security-Policy": PAGE_CSP.format(nonce=nonce)})
+
+    def _art(self, p: Path):
+        """Pictures from the vault: an SVG opened on its own can't run code on this origin."""
+        self._send(200, p.read_bytes(), TYPES.get(p.suffix.lower(), "application/octet-stream"), {"Content-Security-Policy": ART_CSP})
+
+    def _same_site(self) -> bool:
+        """POSTs only from this page: a foreign Origin or a cross-site fetch is refused."""
+        origin = self.headers.get("Origin")
+        if origin:
+            u = urlparse(origin)
+            if u.hostname not in ("localhost", "127.0.0.1") or u.port != self.server.server_address[1]:
+                return False
+        return (self.headers.get("Sec-Fetch-Site") or "same-origin") in ("same-origin", "none")
 
     def do_GET(self):
         self._safe(self._get)
@@ -273,7 +299,7 @@ class Handler(BaseHTTPRequestHandler):
         q = parse_qs(url.query)
         try:
             if url.path == "/":
-                return self._file(STATIC / "index.html")
+                return self._page()
             if url.path == "/api/state":
                 return self._send(200, state(pick_date(STORE.cfg(), q.get("date", [None])[0])))
             if url.path == "/api/home":
@@ -284,18 +310,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, read_note(p) if p else {"md": "", "missing": rel})
             if url.path.startswith("/art/"):
                 p = art_path(unquote(url.path[5:]))
-                return self._file(p) if p else self._send(404, {"error": "not found"})
-            if url.path == "/open":
-                tgt = q.get("target", [""])[0]
-                p = {"today": V.daily_path(VAULT, today()), "habits": VAULT / C.HABITS_NOTE,
-                     "health": VAULT / HEALTH_NOTE, "home": VAULT / HOME_NOTE}.get(tgt)
-                if tgt == "note":
-                    p = note_path(q.get("path", [""])[0])
-                if not p:
-                    return self._send(404, {"error": "unknown target"})
-                threading.Thread(target=STORE.flush, daemon=True).start()   # never git in a request thread
-                subprocess.run(["open", "obsidian://open?path=" + quote(str(p))], check=False)
-                return self._send(204)
+                return self._art(p) if p else self._send(404, {"error": "not found"})
+            if url.path in ("/open", "/api/open"):
+                return self._send(405, {"error": "use POST"}, headers={"Allow": "POST"})
         except ValueError as e:
             return self._send(400, {"error": str(e)})
         self._send(404, {"error": "not found"})
@@ -303,16 +320,35 @@ class Handler(BaseHTTPRequestHandler):
     def _post(self):
         if not self._local():
             return self._send(403, {"error": "local only"})
+        if not self._same_site():
+            return self._send(403, {"error": "same site only"})
         path = urlparse(self.path).path
-        if path == "/api/sync":   # also sent by the page when the tab closes
-            return self._send(200, STORE.flush())
-        if path not in ("/api/day", "/api/oneoff", "/api/task"):
+        if path not in ("/api/day", "/api/oneoff", "/api/task", "/api/sync", "/api/open"):
             return self._send(404, {"error": "not found"})
         if not (self.headers.get("Content-Type") or "").startswith("application/json"):
             return self._send(415, {"error": "json only"})
+        size = self.headers.get("Content-Length")
+        if size is None:
+            return self._send(411, {"error": "length required"})
+        if not size.isdigit():
+            return self._send(400, {"error": "bad length"})
+        if int(size) > 200_000:
+            return self._send(413, {"error": "too big"})
         try:
-            n = int(self.headers.get("Content-Length") or 0)
-            body = json.loads(self.rfile.read(min(n, 200_000)) or b"null")
+            body = json.loads(self.rfile.read(int(size)) or b"null")
+            if path == "/api/sync":   # also sent by the page when the tab closes
+                return self._send(200, STORE.flush())
+            if path == "/api/open":
+                tgt = body.get("target", "") if isinstance(body, dict) else ""
+                p = {"today": V.daily_path(VAULT, today()), "habits": VAULT / C.HABITS_NOTE,
+                     "health": VAULT / HEALTH_NOTE, "home": VAULT / HOME_NOTE}.get(tgt)
+                if tgt == "note":
+                    p = note_path(str(body.get("path", "")))
+                if not p:
+                    return self._send(404, {"error": "unknown target"})
+                threading.Thread(target=STORE.flush, daemon=True).start()   # never git in a request thread
+                subprocess.run(["open", "obsidian://open?path=" + quote(str(p))], check=False, timeout=10)
+                return self._send(204)
             if path == "/api/task":
                 if not isinstance(body, dict) or not isinstance(body.get("text"), str) or not isinstance(body.get("done"), bool):
                     raise ValueError("path, n, text and done required")

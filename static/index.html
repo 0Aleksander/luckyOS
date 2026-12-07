@@ -245,8 +245,8 @@ document.addEventListener('click',e=>{if(e.target.id=='cmd')return pal(0);const 
 
 const CK=()=>(H&&H.panels.find(p=>p.opens=='checklist')||{}).id,inCk=k=>()=>{const c=CK();if(c){go(c,k)}};
 const ACTS0=[['Home','Panels',()=>go()],['Today','Checklist',inCk('today')],['This week','Checklist',inCk('week')],['One-offs','Checklist',inCk('oneoffs')],['Season score','Checklist',inCk('season')],
- ['Open today’s note','Obsidian',()=>fetch('/open?target=today')],['Open the habit list','Obsidian · edit habits here',()=>fetch('/open?target=habits')],['Open Health log','Obsidian',()=>fetch('/open?target=health')],
- ['Open the home panels note','Obsidian · edit panels and pictures here',()=>fetch('/open?target=home')],
+ ['Open today’s note','Obsidian',()=>api('/api/open',{target:'today'}).catch(e=>toast('Didn’t open',e.message))],['Open the habit list','Obsidian · edit habits here',()=>api('/api/open',{target:'habits'}).catch(e=>toast('Didn’t open',e.message))],['Open Health log','Obsidian',()=>api('/api/open',{target:'health'}).catch(e=>toast('Didn’t open',e.message))],
+ ['Open the home panels note','Obsidian · edit panels and pictures here',()=>api('/api/open',{target:'home'}).catch(e=>toast('Didn’t open',e.message))],
  ['Push to the vault now','Git',()=>api('/api/sync',{}).then(()=>load(S.date))]];
 const ACTS=()=>[['Bottom bar: '+(dockMode()?'switch to tiles':'switch to dock'),'Look',()=>{localStorage.bar=dockMode()?'tiles':'dock';drawDock()}],...ACTS0,...(H?H.panels.map(p=>[p.title,'Panel',()=>go(p.id)]):[]),...(S?S.routines.map(r=>[r.label+' today','Routine',()=>{inCk('today')();save({routine:r.id})}]):[])];
 let sel=0;
@@ -256,7 +256,7 @@ function hits(){const q=$('#cq').value.trim().toLowerCase();return ACTS().filter
 function list(){const h=hits();$('#cl').innerHTML=h.length?h.map((a,i)=>`<button data-h="${i}" class="${i==sel?'sel':''}">${esc(a[0])}<span>${esc(a[1])}</span></button>`).join(''):`<button disabled>Nothing matches.<span></span></button>`}
 $('#cq').oninput=()=>{sel=0;list()};$('#cmdBtn').onclick=()=>pal(1);$('#cmdBtn2').onclick=()=>pal(1);
 addEventListener('keydown',e=>{if(e.key=='/'&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&$('#cmd').hidden&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)&&!document.activeElement.isContentEditable){e.preventDefault();return pal(1)}if($('#cmd').hidden)return;const h=hits();if(e.key=='Escape')pal(0);if(!h.length)return;if(e.key=='ArrowDown'){sel=(sel+1)%h.length;list()}if(e.key=='ArrowUp'){sel=(sel-1+h.length)%h.length;list()}if(e.key=='Enter'){e.preventDefault();run(h[sel])}});
-addEventListener('pagehide',()=>navigator.sendBeacon('/api/sync'));
+addEventListener('pagehide',()=>navigator.sendBeacon('/api/sync',new Blob(['{}'],{type:'application/json'})));
 setInterval(()=>{if(S&&S.sync.pending&&!noteT)busy=busy.then(()=>api('/api/state?date='+S.date)).then(d=>{const n=S.note;S=d;S.note=n;syncLine();tabsBar()}).catch(()=>{})},20000);
 addEventListener('focus',()=>{if(S&&!noteT){const t=new Date();if(S.date==S.today)load()}});
 /* Note panels: any vault note, read live and drawn here (Mermaid included) */
@@ -292,7 +292,7 @@ function md(src){const L=src.split('\n'),o=[];let i=0,tn=0; // tasks counted in 
     if(/^\s*[-*]\s+\[[ xX]\]\s/.test(l)){const it=[];while(i<L.length&&/^\s*[-*]\s+\[[ xX]\]\s/.test(L[i]))it.push(L[i++]);o.push(`<div class="list tasks">${it.map(x=>taskRow(x,tn++)).join('')}</div>`);continue}
     if(/^\s*[-*]\s+/.test(l)){const it=[];while(i<L.length&&/^\s*[-*]\s+/.test(L[i])&&!/^\s*[-*]\s+\[[ xX]\]\s/.test(L[i]))it.push(L[i++].replace(/^(\s*)[-*]\s+/,(x,s)=>s.length?' ':''));o.push(`<ul>${it.map(x=>`<li>${inl(x)}</li>`).join('')}</ul>`);continue}
     if(/^\s*\d+\.\s+/.test(l)){const it=[];while(i<L.length&&/^\s*\d+\.\s+/.test(L[i]))it.push(L[i++].replace(/^\s*\d+\.\s+/,''));o.push(`<ol>${it.map(x=>`<li>${inl(x)}</li>`).join('')}</ol>`);continue}
-    if(m=l.match(/^!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)\s*$/)){const s=/^https?:/.test(m[2])?m[2]:'/art/'+encodeURIComponent(m[2]);if(m[3]=='steps'&&!/^https?:/.test(m[2])){o.push(`<div class="stepper" data-src="${esc(s)}"><div class="st-fig" title="Click for the next step"></div><div class="st-bar"><button class="pill st-prev" aria-label="Back">‹</button><span class="st-n"></span><p class="st-say"></p><button class="pill st-next" aria-label="Next">›</button><button class="pill st-txt">Text</button><button class="pill st-full">Full screen</button></div></div>`);i++;continue}o.push(`<a class="fig" href="${esc(s)}" target="_blank" rel="noopener"><img src="${esc(s)}" alt="${esc(m[1])}"></a>`);i++;continue}
+    if(m=l.match(/^!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)\s*$/)){if(/^[a-z]+:/i.test(m[2])){o.push(`<p><a href="${esc(m[2])}" target="_blank" rel="noopener noreferrer">${esc(m[1]||m[2])}</a></p>`);i++;continue}const s='/art/'+encodeURIComponent(m[2]);if(m[3]=='steps'&&!/^https?:/.test(m[2])){o.push(`<div class="stepper" data-src="${esc(s)}"><div class="st-fig" title="Click for the next step"></div><div class="st-bar"><button class="pill st-prev" aria-label="Back">‹</button><span class="st-n"></span><p class="st-say"></p><button class="pill st-next" aria-label="Next">›</button><button class="pill st-txt">Text</button><button class="pill st-full">Full screen</button></div></div>`);i++;continue}o.push(`<a class="fig" href="${esc(s)}" target="_blank" rel="noopener"><img src="${esc(s)}" alt="${esc(m[1])}"></a>`);i++;continue}
     if(/^---+\s*$/.test(l)){o.push('<hr>');i++;continue}
     if(!l.trim()){i++;continue}
     const p=[];while(i<L.length&&L[i].trim()&&!/^(#|```|\||\s*[-*]\s|\s*\d+\.\s|---)/.test(L[i]))p.push(L[i++]);o.push(`<p>${inl(p.join(' '))}</p>`)}
@@ -300,8 +300,17 @@ function md(src){const L=src.split('\n'),o=[];let i=0,tn=0; // tasks counted in 
 let mermaidP=null;
 function drawMermaid(){mermaidP=mermaidP||import('https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs').then(m=>{m.default.initialize({startOnLoad:false,theme:'base',themeVariables:{darkMode:true,background:'#051712',primaryColor:'#0a211b',primaryTextColor:'#ffffff',primaryBorderColor:'#EFB94A',lineColor:'#a9b6b3',secondaryColor:'#0b2a21',tertiaryColor:'#0b2a21',clusterBkg:'#0a211b80',clusterBorder:'#ffffff33',fontFamily:'Hanken Grotesk, Avenir Next, Arial',fontSize:'16px'},flowchart:{useMaxWidth:false,padding:14,nodeSpacing:36,rankSpacing:48}});return m.default});
   return mermaidP.then(m=>m.run({querySelector:'#view pre.mermaid'})).catch(()=>{document.querySelectorAll('#view pre.mermaid').forEach(e=>{if(!e.querySelector('svg'))e.classList.add('raw')})})}
+const SVG_OK=new Set('svg g path rect circle ellipse line polyline polygon text tspan textpath defs lineargradient radialgradient stop clippath mask pattern symbol use title desc style marker filter feblend fecolormatrix fecomponenttransfer fecomposite fedropshadow feflood fegaussianblur femerge femergenode femorphology feoffset fefunca fefuncb fefuncg fefuncr'.split(' '));
+function cleanSvg(x){ // stepper figures come from the vault (bots write there): keep shapes, drop anything that can run or fetch
+  const doc=new DOMParser().parseFromString(x,'image/svg+xml'),svg=doc.documentElement;if(!svg||svg.nodeName.toLowerCase()!='svg'||doc.querySelector('parsererror'))return null;
+  for(const el of [...svg.querySelectorAll('*')]){if(!SVG_OK.has(el.nodeName.toLowerCase())){el.remove();continue}
+    for(const a of [...el.attributes]){const n=a.name.toLowerCase(),v=a.value.replace(/[\s\u0000-\u001f]/g,'').toLowerCase();
+      if(n.startsWith('on')||v.includes('javascript:')||((n=='href'||n=='xlink:href')&&!v.startsWith('#'))||(n=='style'&&/url\(|expression|@import/.test(v)))el.removeAttribute(a.name)}
+    if(el.nodeName.toLowerCase()=='style'&&/@import|url\(\s*['"]?(?!#)/i.test(el.textContent))el.remove()}
+  for(const a of [...svg.attributes])if(a.name.toLowerCase().startsWith('on'))svg.removeAttribute(a.name);
+  return document.importNode(svg,true)}
 function steppers(){document.querySelectorAll('#view .stepper').forEach(el=>fetch(el.dataset.src).then(r=>r.text()).then(x=>{
-  const f=el.querySelector('.st-fig'),sr=f.shadowRoot||f.attachShadow({mode:'open'});sr.innerHTML='<style>svg{display:block;width:100%;height:auto;max-height:var(--stmax,78vh);margin:auto}[data-step],[data-until]{transition:opacity .45s ease}@media(prefers-reduced-motion:reduce){[data-step],[data-until]{transition:none}}</style>'+x.replace(/<script[\s\S]*?<\/script>/gi,'').replace(/<\?xml[^>]*>/,'');const svg=sr.querySelector('svg');if(!svg)return;
+  const f=el.querySelector('.st-fig'),sr=f.shadowRoot||f.attachShadow({mode:'open'});sr.innerHTML='<style>svg{display:block;width:100%;height:auto;max-height:var(--stmax,78vh);margin:auto}[data-step],[data-until]{transition:opacity .45s ease}@media(prefers-reduced-motion:reduce){[data-step],[data-until]{transition:none}}</style>';const svg=cleanSvg(x);if(!svg)return;sr.append(svg);
   const G=[...svg.querySelectorAll('[data-step]')],U=[...svg.querySelectorAll('[data-until]')],n=Math.max(1,...G.map(g=>+g.dataset.step));let k=1;
   const vis=(g,on)=>{g.style.opacity=on?1:0;g.style.visibility=on?'visible':'hidden'};
   const show=()=>{G.forEach(g=>vis(g,+g.dataset.step<=k));U.forEach(g=>vis(g,k<=+g.dataset.until));const c=G.find(g=>+g.dataset.step==k);
@@ -361,8 +370,8 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
   if(b.dataset.task!=null&&P){const row=b.closest('.row'),on=!row.classList.contains('on'),path=P.opens;row.classList.toggle('on',on);b.textContent=on?'✓':'';b.setAttribute('aria-pressed',on);
     busy=busy.then(()=>api('/api/task',{path,n:+b.dataset.n,text:b.dataset.task,done:on})).then(d=>{if(P&&P.opens==path){const y=scrollY;$('#view .mdv').innerHTML=md(d.md);deckify();scrollTo(0,y)}})
       .catch(er=>{row.classList.toggle('on',!on);b.textContent=on?'':'✓';toast('Didn’t save',er.message)});return}
-  if(b.dataset.note!=null){fetch('/open?target=note&path='+encodeURIComponent(b.dataset.note)).then(r=>{if(!r.ok)toast('Not found in the vault',b.dataset.note)});return}
-  if(b.dataset.open){fetch('/open?target='+b.dataset.open)}});
+  if(b.dataset.note!=null){api('/api/open',{target:'note',path:b.dataset.note}).catch(()=>toast('Not found in the vault',b.dataset.note));return}
+  if(b.dataset.open){api('/api/open',{target:b.dataset.open}).catch(e=>toast('Didn’t open',e.message))}});
 
 {const _dh=drawHome;drawHome=function(){_dh();drawRail();drawDock()};const _ro=route;route=function(){_ro();drawDock()};const _r=render;render=function(){_r();dedupe()};}
 $('#dock').addEventListener('click',e=>{const b=e.target.closest('button[data-dk]');if(!b)return;const id=b.dataset.dk;if(id=='home')return go();if(!P){const i=H.panels.findIndex(p=>p.id==id);if(i==hi)return go(id);hi=i;drawHome();return}go(id)});

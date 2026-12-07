@@ -1,4 +1,4 @@
-import json, os, shutil, tempfile, threading, unittest, urllib.error, urllib.request
+import json, os, shutil, socket, tempfile, threading, time, unittest, urllib.error, urllib.request
 from datetime import date, timedelta
 from pathlib import Path
 from tests.test_vault import NOTE
@@ -17,9 +17,9 @@ class TestServer(unittest.TestCase):
     @classmethod
     def tearDownClass(cls): cls.httpd.shutdown(); cls.httpd.server_close(); shutil.rmtree(cls.tmp)
 
-    def req(self, path, body=None, ctype="application/json"):
+    def req(self, path, body=None, ctype="application/json", headers=None):
         r = urllib.request.Request(f"http://127.0.0.1:{self.port}{path}",
-            data=json.dumps(body).encode() if body is not None else None, headers={"Content-Type": ctype})
+            data=json.dumps(body).encode() if body is not None else None, headers={"Content-Type": ctype, **(headers or {})})
         try:
             with urllib.request.urlopen(r) as resp: return resp.status, resp.read()
         except urllib.error.HTTPError as e:
@@ -116,6 +116,31 @@ class TestServer(unittest.TestCase):
         self.assertIsNone(self.server.note_path("Leak")); self.assertIsNone(self.server.note_path("Gone"))
         s, b = self.req("/api/note?path=Leak"); self.assertNotIn(b"secret", b)
         self.assertEqual(self.server.note_path("Real").name, "Real.md")
+
+    def test_security_headers_and_same_site(self):
+        r = urllib.request.urlopen(f"http://127.0.0.1:{self.port}/"); html = r.read().decode(); csp = r.headers["Content-Security-Policy"]; r.close()
+        nonce = csp.split("'nonce-")[1].split("'")[0]
+        self.assertIn(f'<script nonce="{nonce}">', html); self.assertIn("object-src 'none'", csp)
+        art = self.vault / "luckyOS/art"; art.mkdir(parents=True, exist_ok=True)
+        (art / "x.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"/>')
+        r = urllib.request.urlopen(f"http://127.0.0.1:{self.port}/art/x.svg"); self.assertTrue(r.headers["Content-Security-Policy"].startswith("sandbox")); r.close()
+        s, _ = self.req("/open?target=today"); self.assertEqual(s, 405)
+        s, _ = self.req("/api/sync", {}, headers={"Origin": "https://evil.example"}); self.assertEqual(s, 403)
+        s, _ = self.req("/api/sync", {}, headers={"Sec-Fetch-Site": "cross-site"}); self.assertEqual(s, 403)
+        s, _ = self.req("/api/sync", {}, headers={"Origin": f"http://localhost:{self.port}", "Sec-Fetch-Site": "same-origin"}); self.assertEqual(s, 200)
+        r = urllib.request.Request(f"http://127.0.0.1:{self.port}/api/sync", data=b"x", headers={"Content-Type": "text/plain"})
+        with self.assertRaises(urllib.error.HTTPError) as e: urllib.request.urlopen(r)
+        self.assertEqual(e.exception.code, 415); e.exception.close()
+
+    def test_bad_content_length_answers_fast(self):
+        for length, code in (("-1", b"400"), ("abc", b"400"), ("999999", b"413")):
+            with socket.create_connection(("127.0.0.1", self.port), timeout=2) as c:
+                t0 = time.time()
+                c.sendall(f"POST /api/sync HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: {length}\r\n\r\n".encode())
+                self.assertIn(code, c.recv(200)); self.assertLess(time.time() - t0, 1)
+        with socket.create_connection(("127.0.0.1", self.port), timeout=2) as c:
+            c.sendall(b"POST /api/sync HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\n\r\n")
+            self.assertIn(b"411", c.recv(200))
 
     def test_rejects(self):
         t = self.server.today()
