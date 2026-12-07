@@ -102,4 +102,25 @@ class TestStore(unittest.TestCase):
         self.assertEqual(s.pending(), 0)
         self.assertEqual(subprocess.run(["git", "status", "--porcelain"], cwd=self.vault, capture_output=True, text=True).stdout.strip(), "")
 
+    def test_overlapping_flushes_never_write_an_older_journal_last(self):
+        d = date(2026, 12, 7); calls = []
+        def sync(vault, write, msg, targets=()):
+            calls.append(1)
+            if len(calls) == 1:
+                time.sleep(0.4)   # the first flush is slow to get going
+            write(); return {"committed": True, "pushed": True, "error": None}
+        s = Store(self.vault, self.state, sync=sync, delay=60)
+        s.merge_day(d, {"note": "old"}); a = threading.Thread(target=s.flush); a.start(); time.sleep(0.1)
+        s.merge_day(d, {"note": "new"}); b = threading.Thread(target=s.flush); b.start()
+        a.join(); b.join(); s.timer and s.timer.cancel()
+        self.assertIn("> new", (self.vault / f"{v.DAILY}/2026-12-07.md").read_text())
+        self.assertEqual(s.pending(), 0)
+
+    def test_failed_push_keeps_queue_and_reports_it(self):
+        res = {"committed": True, "pushed": False, "stage": "push", "error": "remote: denied"}
+        s = Store(self.vault, self.state, sync=lambda vv, w, m, t=(): (w(), res)[1], delay=60)
+        s.merge_day(date(2026, 12, 7), {"note": "x"}); s.timer.cancel()
+        s.flush(); s.timer.cancel()
+        self.assertEqual(s.pending(), 1); self.assertEqual(s.last["stage"], "push"); self.assertEqual(s.last["error"], "remote: denied")
+
 if __name__ == "__main__": unittest.main()

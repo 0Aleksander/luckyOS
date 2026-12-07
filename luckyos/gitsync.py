@@ -28,7 +28,12 @@ class R:
         return self.returncode == 0
 
     def why(self) -> str:
-        lines = (self.stderr or self.stdout).strip().splitlines()
+        """The line that says what went wrong: the remote's reason, a rejection or a fatal, else the last line."""
+        lines = [x.strip() for x in (self.stderr or self.stdout).strip().splitlines() if x.strip()]
+        for key in ("remote:", "! [rejected]", "fatal:", "error:"):
+            hit = [x for x in lines if x.startswith(key) and x != "remote:"]
+            if hit:
+                return hit[0]
         return lines[-1] if lines else f"git exit {self.returncode}"
 
 
@@ -177,7 +182,8 @@ def _keep_foreign_edits(repo: Path, targets) -> str:
 
 def sync(vault: Path, write, message: str, targets=()) -> dict:
     """write() writes our files and returns their paths; targets = the files it will write, if known.
-    Returns committed / pushed / error."""
+    Returns committed / pushed / error, and stage when it failed:
+    update = not written yet (couldn't get up to date), commit = written, not committed, push = committed here, not pushed."""
     repo = Path(vault).resolve()
     with GIT_LOCK:
         _clear_stale_lock(repo)
@@ -185,17 +191,17 @@ def sync(vault: Path, write, message: str, targets=()) -> dict:
         for _ in range(3):
             err = _keep_foreign_edits(repo, targets)
             if err:
-                return {"committed": committed, "pushed": False, "error": err}
+                return {"committed": committed, "pushed": False, "stage": "update", "error": err}
             up = _update(repo)
             if up:
-                return {"committed": committed, "pushed": False, "error": up}
+                return {"committed": committed, "pushed": False, "stage": "update", "error": up}
             did, err = _commit(repo, _rel(repo, write()), message)
             committed = committed or did
             if err:
-                return {"committed": committed, "pushed": False, "error": err}
+                return {"committed": committed, "pushed": False, "stage": "commit", "error": err}
             pushed, err = _push(repo)
             if pushed:
                 return {"committed": committed, "pushed": True, "error": None}
             if _git(repo, "ls-remote", "-q", "--exit-code", "origin", timeout=20).returncode != 0:
                 break   # offline: the commit waits locally, the queue keeps the data
-        return {"committed": committed, "pushed": False, "error": err or "not pushed"}
+        return {"committed": committed, "pushed": False, "stage": "push", "error": err or "not pushed"}

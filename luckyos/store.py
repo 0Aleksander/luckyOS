@@ -4,8 +4,9 @@ Why: a commit per tick would flood the vault history, and writing notes only ins
 (after getting up to date) means a bot editing the same note can't cause a conflict.
 The queue is a JSON file, so it survives a crash, and it's kept until the push succeeds.
 
-Locks: self.lock guards the queue in memory and is only ever held for a moment.
-Git work happens outside it (gitsync.GIT_LOCK serialises that), so the page never waits on the network.
+Locks: self.lock guards the queue in memory and is only ever held for a moment, so ticks and journal
+edits are accepted even while git runs. self.flush_lock covers one whole flush (snapshot → write + git →
+reconcile): two overlapping flushes can't write out of order, so an older journal can't overwrite a newer one.
 """
 import json
 import sys
@@ -22,6 +23,7 @@ class Store:
     def __init__(self, vault: Path, state_file: Path, sync=None, delay: float = 60):
         self.vault, self.state_file, self.sync, self.delay = Path(vault).resolve(), state_file, sync, delay
         self.lock = threading.RLock()
+        self.flush_lock = threading.Lock()
         self.timer = None
         self.last = None   # result of the last flush
         self.days, self.oneoffs, self.tasks = {}, {}, {}
@@ -137,6 +139,10 @@ class Store:
 
     # ---- flush: snapshot (locked) → write + git (unlocked) → reconcile (locked) ----
     def flush(self) -> dict:
+        with self.flush_lock:
+            return self._flush()
+
+    def _flush(self) -> dict:
         with self.lock:
             if self.timer:
                 self.timer.cancel(); self.timer = None
@@ -184,7 +190,7 @@ class Store:
             else:
                 write(); res = {"committed": False, "pushed": False, "error": "git off"}
         except Exception as e:  # keep the queue, try again later
-            self.last = {"committed": False, "pushed": False, "error": f"{type(e).__name__}: {e}"}
+            self.last = {"committed": False, "pushed": False, "stage": "write", "error": f"{type(e).__name__}: {e}"}
             self._schedule(max(self.delay * 5, 30))
             return self.last
         self.last = res

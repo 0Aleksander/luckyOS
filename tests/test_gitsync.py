@@ -53,7 +53,7 @@ class TestSync(unittest.TestCase):
     def test_offline_keeps_local_commit(self):
         shutil.rmtree(self.remote)
         r = sync(self.me, self.w(), "Lock-in 2026-12-07")
-        self.assertTrue(r["committed"]); self.assertFalse(r["pushed"]); self.assertTrue(r["error"])
+        self.assertTrue(r["committed"]); self.assertFalse(r["pushed"]); self.assertTrue(r["error"]); self.assertEqual(r["stage"], "push")
         self.assertIn("Lock-in 2026-12-07", g(self.me, "log", "-1", "--format=%s"))
 
     def test_nothing_changed_still_pushes_earlier_commit(self):

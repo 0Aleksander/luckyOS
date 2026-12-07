@@ -173,11 +173,11 @@ body.docked .cov{top:46%}
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const parse=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)},ymd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const addDays=(s,n)=>{const d=parse(s);d.setDate(d.getDate()+n);return ymd(d)},short=s=>parse(s).toLocaleDateString('en-GB',{weekday:'short',day:'numeric'}),dm=s=>parse(s).toLocaleDateString('en-GB',{day:'numeric',month:'short'});
-let S=null,H=null,P=null,hi=0,tab='today',noteT=null,busy=Promise.resolve(),inflight=0; // busy: every request in one line, in order
+let S=null,H=null,P=null,hi=0,tab='today',noteT=null,busy=Promise.resolve(),inflight=0,draft=null,noteSaving=0; // draft = journal text typed but not sent yet, with its own date // busy: every request in one line, in order
 const TABS=[['today','Today'],['week','This week'],['oneoffs','One-offs'],['season','Season']];
 
 async function api(path,body){const r=await fetch(path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||r.status);return d}
-function load(date){const p=busy.then(()=>loadNow(date));busy=p.catch(()=>{});return p}
+function load(date){saveDraft();const p=busy.then(()=>loadNow(date));busy=p.catch(()=>{});return p}
 async function loadNow(date){try{S=await api('/api/state'+(date?'?date='+date:''));if(P&&P.opens=='checklist')render();else if(!P)drawHome()}catch(e){$('#view').innerHTML=`<h1>luckyOS isn’t answering</h1><p class="sub">${esc(e.message)}. Run <code>make restart</code> in ~/src/luckyOS.</p>`}}
 function save(patch,quiet){ // only what changed is sent (two tabs can't undo each other); quiet = typing, don't redraw the textarea
   const body={date:S.date};
@@ -187,10 +187,17 @@ function save(patch,quiet){ // only what changed is sent (two tabs can't undo ea
   busy=busy.then(()=>api('/api/day',body)).then(d=>{inflight--;if(!S||d.date!==S.date)return;if(inflight){S.sync=d.sync;return syncLine()}
     const n=S.note;S=d;S.note=n;(quiet||document.activeElement?.id=='note')?(tabsBar(),syncLine()):render()}).catch(e=>{inflight--;toast('Didn’t save',e.message);load(S.date)});
 }
-function syncLine(){const e=$('#sync');if(!S)return;const s=S.sync;e.className='sync';
-  if(s.pending){e.textContent='Saved · goes into the vault within a minute';}
-  else if(s.last&&s.last.error&&s.last.error!=='git off'){e.className='sync err';e.textContent='In the vault, not pushed yet ('+s.last.error.split('\n')[0].slice(0,80)+'). Retries with the next tick.'}
-  else if(s.last){e.className='sync ok';e.textContent='In the vault ✓'}
+function saveDraft(){ // send the typed journal to the day it was typed on; on failure keep it for the next try
+  clearTimeout(noteT);noteT=null;if(!draft)return busy;const d=draft;draft=null;noteSaving++;syncLine();
+  busy=busy.then(()=>api('/api/day',{date:d.date,note:d.note})).then(r=>{noteSaving--;if(S&&r.date===S.date)S.sync=r.sync;syncLine()})
+    .catch(e=>{noteSaving--;draft=draft||d;toast('Journal didn’t save',e.message);syncLine()});return busy}
+function syncLine(){const e=$('#sync');if(!S)return;const s=S.sync,l=s.last,bad=l&&l.error&&l.error!=='git off',why=bad?l.error.split('\n')[0].slice(0,90):'';e.className='sync';
+  if(draft||noteSaving){e.textContent='Saving…';return}
+  if(s.pending&&bad){e.className='sync err';e.textContent=l.stage=='push'?`Written to the vault, push failed (${why}). Retrying.`
+    :l.stage=='write'?`Couldn’t write to the vault (${why}). Kept on this Mac, retrying.`:`Saved on this Mac, not in the vault yet (${why}). Retrying.`;return}
+  if(s.pending){e.textContent='Saved · goes into the vault within a minute';return}
+  if(bad){e.className='sync err';e.textContent='Last sync failed ('+why+').'}
+  else if(l){e.className='sync ok';e.textContent='In the vault ✓'}
   else e.textContent='Everything is in the vault.'}
 function tabsBar(){const oo=S.oneoffs,w=S.week.weekly;$('#tabs').innerHTML=TABS.map(([k,l])=>{let c='';
   if(k=='today'){const it=S.groups.flatMap(g=>g.items);c=it.filter(i=>i.done).length+'/'+it.length}
@@ -200,7 +207,7 @@ function tabsBar(){const oo=S.oneoffs,w=S.week.weekly;$('#tabs').innerHTML=TABS.
   return `<button role="tab" data-tab="${k}" aria-selected="${tab==k}">${l}<span class="ct">${c}</span></button>`}).join('')}
 function render(){if(!S||!P||P.opens!='checklist')return;tabsBar();syncLine();const v=$('#view');
   if(tab=='today')v.innerHTML=today();else if(tab=='week')v.innerHTML=week();else if(tab=='oneoffs')v.innerHTML=oneoffs();else v.innerHTML=season();
-  const ta=$('#note');if(ta){ta.oninput=()=>{S.note=ta.value;clearTimeout(noteT);S.sync.pending=1;syncLine();noteT=setTimeout(()=>{noteT=null;save({note:ta.value},1)},700)}}}
+  const ta=$('#note');if(ta){ta.oninput=()=>{S.note=ta.value;draft={date:S.date,note:ta.value};clearTimeout(noteT);syncLine();noteT=setTimeout(saveDraft,700)}}}
 
 function today(){const isT=S.date==S.today,cur=S.routines.find(r=>r.id==S.routine)||{};
   const warn=isT&&S.season.warnings.filter(w=>S.groups.some(g=>g.items.some(i=>i.id==w.id&&!i.done))||S.week.weekly.some(x=>x.id==w.id&&x.sum<x.target));
@@ -261,9 +268,10 @@ function hits(){const q=$('#cq').value.trim().toLowerCase();return ACTS().filter
 function list(){const h=hits();$('#cl').innerHTML=h.length?h.map((a,i)=>`<button data-h="${i}" class="${i==sel?'sel':''}">${esc(a[0])}<span>${esc(a[1])}</span></button>`).join(''):`<button disabled>Nothing matches.<span></span></button>`}
 $('#cq').oninput=()=>{sel=0;list()};$('#cmdBtn').onclick=()=>pal(1);$('#cmdBtn2').onclick=()=>pal(1);
 addEventListener('keydown',e=>{if(e.key=='/'&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&$('#cmd').hidden&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)&&!document.activeElement.isContentEditable){e.preventDefault();return pal(1)}if($('#cmd').hidden)return;const h=hits();if(e.key=='Escape')pal(0);if(!h.length)return;if(e.key=='ArrowDown'){sel=(sel+1)%h.length;list()}if(e.key=='ArrowUp'){sel=(sel-1+h.length)%h.length;list()}if(e.key=='Enter'){e.preventDefault();run(h[sel])}});
-addEventListener('pagehide',()=>navigator.sendBeacon('/api/sync',new Blob(['{}'],{type:'application/json'})));
-setInterval(()=>{if(S&&S.sync.pending&&!noteT)busy=busy.then(()=>api('/api/state?date='+S.date)).then(d=>{if(!S||d.date!==S.date||inflight)return;const n=S.note;S=d;S.note=n;syncLine();tabsBar()}).catch(()=>{})},20000);
-addEventListener('focus',()=>{if(S&&!noteT){const t=new Date();if(S.date==S.today)load()}});
+addEventListener('pagehide',()=>{if(draft){clearTimeout(noteT);fetch('/api/day',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify(draft)});draft=null}navigator.sendBeacon('/api/sync',new Blob(['{}'],{type:'application/json'}))});
+addEventListener('visibilitychange',()=>{if(document.visibilityState=='hidden')saveDraft()});
+setInterval(()=>{if(S&&S.sync.pending&&!draft&&!noteSaving)busy=busy.then(()=>api('/api/state?date='+S.date)).then(d=>{if(!S||d.date!==S.date||inflight)return;const n=S.note;S=d;S.note=n;syncLine();tabsBar()}).catch(()=>{})},20000);
+addEventListener('focus',()=>{if(S&&!draft&&!noteSaving){const t=new Date();if(S.date==S.today)load()}});
 /* Note panels: any vault note, read live and drawn here (Mermaid included) */
 function inl(t){return esc(t).replace(/\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]+))?\]\]/g,(m,a,b)=>`<button class="wl" data-note="${a.replace(/"/g,'&quot;')}">${b||a.split('/').pop()}</button>`)
   .replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/(^|[\s(])\*([^*\s][^*]*?)\*(?=[\s.,;:)!?]|$)/g,'$1<i>$2</i>').replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g,'<a href="$2" target="_blank" rel="noopener">$1</a>')}
