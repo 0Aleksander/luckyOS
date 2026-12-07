@@ -2,7 +2,9 @@
 
 A personal home screen for your Mac, on top of an Obsidian vault. Open **http://localhost:6767**: a cover flow of painted panels, one per part of life, with a dock, a clock and a `/` palette. One panel is a Harada-style lock-in checklist (Today, This week, One-offs, Season); every other panel shows a vault note, read live. `- [ ]` checklists in a note become tickable rows that write back to the note.
 
-**No personal data lives in this repo.** Panels, pictures, words and the habit list are notes in your vault. The vault is the only database: ticks go into daily notes, then get committed and pushed after a quiet minute.
+**No personal data lives in this repo.** Panels, pictures, words and the habit list are notes in your vault. The vault is the only database: every save (habit ticks, one-offs, `- [ ]` task ticks in any note) goes to a local queue first, then gets written, committed and pushed after a quiet minute. The queue is kept until the push succeeds.
+
+Git is careful with your vault: it never stashes, resets or overwrites edits you haven't committed. If a note it needs to write has unsaved edits, those get their own commit first. If you're offline, it commits locally and pushes later.
 
 ```
 make test      # run the tests
@@ -46,4 +48,6 @@ MIT licence.
 
 ## Code
 
-`server.py` (web + API, localhost only), `luckyos/logic.py` (routines, score, never miss twice), `luckyos/config.py` (habit note), `luckyos/vault.py` (daily-note blocks), `luckyos/store.py` (save queue → one commit per quiet minute), `luckyos/gitsync.py` (pull, commit only our files, push), `static/index.html` (the page). Standard library only.
+`server.py` (web + API, localhost only), `luckyos/logic.py` (routines, score, never miss twice), `luckyos/config.py` (habit note), `luckyos/vault.py` (daily-note blocks), `luckyos/store.py` (save queue → one commit per quiet minute), `luckyos/gitsync.py` (get up to date without touching your edits, commit only our files, push), `luckyos/tasks.py` (the `- [ ]` rule shared with the page), `luckyos/fsutil.py` (atomic writes), `static/index.html` (the page).
+
+The server is Python standard library only, bound to 127.0.0.1, with a strict Content-Security-Policy. The page loads two things from outside: the Archivo and Hanken Grotesk fonts (Google Fonts) and Mermaid 11.4.1 for diagrams (jsDelivr), both allowed by name in the CSP.

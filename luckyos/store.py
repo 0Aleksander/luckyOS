@@ -89,6 +89,22 @@ class Store:
             self.days[d.isoformat()] = rec
             self._changed()
 
+    def merge_day(self, d: date, patch: dict) -> dict:
+        """Apply only what changed onto the day as it stands (queue, else the vault)."""
+        with self.lock:
+            base = self.days.get(d.isoformat()) or V.read_day(self.vault, d) or {"done": {}, "note": "", "routine": None}
+            done = dict(base["done"])
+            for k, v in (patch.get("done") or {}).items():
+                if v:
+                    done[k] = v
+                else:
+                    done.pop(k, None)
+            rec = {"done": done, "note": patch.get("note", base["note"]),
+                   "routine": patch["routine"] if "routine" in patch else base["routine"]}
+            self.days[d.isoformat()] = rec
+            self._changed()
+            return rec
+
     def put_oneoff(self, label: str, done: bool, d: date):
         if label not in [o["label"] for o in C.load(self.vault)["oneoffs"]]:
             raise C.UnknownOneOff(label)

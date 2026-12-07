@@ -173,14 +173,19 @@ body.docked .cov{top:46%}
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const parse=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)},ymd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const addDays=(s,n)=>{const d=parse(s);d.setDate(d.getDate()+n);return ymd(d)},short=s=>parse(s).toLocaleDateString('en-GB',{weekday:'short',day:'numeric'}),dm=s=>parse(s).toLocaleDateString('en-GB',{day:'numeric',month:'short'});
-let S=null,H=null,P=null,hi=0,tab='today',noteT=null,busy=Promise.resolve();
+let S=null,H=null,P=null,hi=0,tab='today',noteT=null,busy=Promise.resolve(),inflight=0; // busy: every request in one line, in order
 const TABS=[['today','Today'],['week','This week'],['oneoffs','One-offs'],['season','Season']];
 
 async function api(path,body){const r=await fetch(path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||r.status);return d}
-async function load(date){try{S=await api('/api/state'+(date?'?date='+date:''));if(P&&P.opens=='checklist')render();else if(!P)drawHome()}catch(e){$('#view').innerHTML=`<h1>luckyOS isn’t answering</h1><p class="sub">${esc(e.message)}. Run <code>make restart</code> in ~/src/luckyOS.</p>`}}
-function save(patch,quiet){ // POSTs queue up so fast taps arrive in order; quiet = typing, don't redraw the textarea
-  const body={date:S.date,done:{...S.done},note:S.note,routine:S.routine,...patch};Object.assign(S,patch);quiet?(tabsBar(),syncLine()):render();
-  busy=busy.then(()=>api('/api/day',body)).then(d=>{const n=S.note;S=d;S.note=n;(quiet||document.activeElement?.id=='note')?(tabsBar(),syncLine()):render()}).catch(e=>{toast('Didn’t save',e.message);load(S.date)});
+function load(date){const p=busy.then(()=>loadNow(date));busy=p.catch(()=>{});return p}
+async function loadNow(date){try{S=await api('/api/state'+(date?'?date='+date:''));if(P&&P.opens=='checklist')render();else if(!P)drawHome()}catch(e){$('#view').innerHTML=`<h1>luckyOS isn’t answering</h1><p class="sub">${esc(e.message)}. Run <code>make restart</code> in ~/src/luckyOS.</p>`}}
+function save(patch,quiet){ // only what changed is sent (two tabs can't undo each other); quiet = typing, don't redraw the textarea
+  const body={date:S.date};
+  if(patch.done){const d={};new Set([...Object.keys(S.done),...Object.keys(patch.done)]).forEach(k=>{const a=S.done[k]||0,b=patch.done[k]||0;if(a!==b)d[k]=b});body.done=d}
+  if('note' in patch)body.note=patch.note;if('routine' in patch)body.routine=patch.routine;
+  Object.assign(S,patch);quiet?(tabsBar(),syncLine()):render();inflight++;
+  busy=busy.then(()=>api('/api/day',body)).then(d=>{inflight--;if(!S||d.date!==S.date)return;if(inflight){S.sync=d.sync;return syncLine()}
+    const n=S.note;S=d;S.note=n;(quiet||document.activeElement?.id=='note')?(tabsBar(),syncLine()):render()}).catch(e=>{inflight--;toast('Didn’t save',e.message);load(S.date)});
 }
 function syncLine(){const e=$('#sync');if(!S)return;const s=S.sync;e.className='sync';
   if(s.pending){e.textContent='Saved · goes into the vault within a minute';}
@@ -241,7 +246,7 @@ document.addEventListener('click',e=>{if(e.target.id=='cmd')return pal(0);const 
   if(d.routine){if(d.routine!=S.routine)save({routine:d.routine});return}
   if(d.tick){const done={...S.done};done[d.tick]?delete done[d.tick]:done[d.tick]=1;try{navigator.vibrate&&navigator.vibrate(10)}catch(_){};return save({done})}
   if(d.plus||d.minus){const id=d.plus||d.minus,done={...S.done};done[id]=Math.max(0,(done[id]||0)+(d.plus?1:-1));if(!done[id])delete done[id];return save({done})}
-  if(d.oo){const o=S.oneoffs.find(x=>x.label==d.oo);o.done=!o.done;o.date=o.done?S.today:null;render();api('/api/oneoff',{label:o.label,done:o.done}).then(r=>{S.oneoffs=r.oneoffs;S.sync.pending=1;render()}).catch(err=>{toast('Didn’t save',err.message);load(S.date)})}});
+  if(d.oo){const o=S.oneoffs.find(x=>x.label==d.oo);o.done=!o.done;o.date=o.done?S.today:null;render();busy=busy.then(()=>api('/api/oneoff',{label:o.label,done:o.done})).then(r=>{S.oneoffs=r.oneoffs;S.sync.pending=1;render()}).catch(err=>{toast('Didn’t save',err.message);load(S.date)})}});
 
 const CK=()=>(H&&H.panels.find(p=>p.opens=='checklist')||{}).id,inCk=k=>()=>{const c=CK();if(c){go(c,k)}};
 const ACTS0=[['Home','Panels',()=>go()],['Today','Checklist',inCk('today')],['This week','Checklist',inCk('week')],['One-offs','Checklist',inCk('oneoffs')],['Season score','Checklist',inCk('season')],
@@ -257,7 +262,7 @@ function list(){const h=hits();$('#cl').innerHTML=h.length?h.map((a,i)=>`<button
 $('#cq').oninput=()=>{sel=0;list()};$('#cmdBtn').onclick=()=>pal(1);$('#cmdBtn2').onclick=()=>pal(1);
 addEventListener('keydown',e=>{if(e.key=='/'&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&$('#cmd').hidden&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)&&!document.activeElement.isContentEditable){e.preventDefault();return pal(1)}if($('#cmd').hidden)return;const h=hits();if(e.key=='Escape')pal(0);if(!h.length)return;if(e.key=='ArrowDown'){sel=(sel+1)%h.length;list()}if(e.key=='ArrowUp'){sel=(sel-1+h.length)%h.length;list()}if(e.key=='Enter'){e.preventDefault();run(h[sel])}});
 addEventListener('pagehide',()=>navigator.sendBeacon('/api/sync',new Blob(['{}'],{type:'application/json'})));
-setInterval(()=>{if(S&&S.sync.pending&&!noteT)busy=busy.then(()=>api('/api/state?date='+S.date)).then(d=>{const n=S.note;S=d;S.note=n;syncLine();tabsBar()}).catch(()=>{})},20000);
+setInterval(()=>{if(S&&S.sync.pending&&!noteT)busy=busy.then(()=>api('/api/state?date='+S.date)).then(d=>{if(!S||d.date!==S.date||inflight)return;const n=S.note;S=d;S.note=n;syncLine();tabsBar()}).catch(()=>{})},20000);
 addEventListener('focus',()=>{if(S&&!noteT){const t=new Date();if(S.date==S.today)load()}});
 /* Note panels: any vault note, read live and drawn here (Mermaid included) */
 function inl(t){return esc(t).replace(/\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]+))?\]\]/g,(m,a,b)=>`<button class="wl" data-note="${a.replace(/"/g,'&quot;')}">${b||a.split('/').pop()}</button>`)

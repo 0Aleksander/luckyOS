@@ -208,28 +208,31 @@ def check_text(s: str, what: str, limit: int) -> str:
 
 
 def validate_day(cfg, body) -> tuple:
+    """A change to one day: only the fields sent are changed (two tabs can't undo each other's ticks).
+    done = {habit id: new count, 0 = not done}; note and routine are replaced when present."""
     if not isinstance(body, dict):
         raise ValueError("body must be an object")
     d = pick_date(cfg, body.get("date"))
     ids = {h["id"] for h in cfg["habits"]}
-    done = body.get("done") or {}
-    if not isinstance(done, dict):
-        raise ValueError("done must be an object")
-    clean = {}
-    for k, v in done.items():
-        if k not in ids:
-            raise ValueError(f"unknown habit {k}")
-        if isinstance(v, bool) or not isinstance(v, int) or not 0 <= v <= 20:
-            raise ValueError(f"{k} must be 0–20")
-        if v:
-            clean[k] = v
-    note = check_text(body.get("note") or "", "note", 20000)
-    routine = body.get("routine")
-    if routine is not None and (not isinstance(routine, str) or routine not in L.routines(cfg)):
-        raise ValueError("unknown routine")
-    if routine == L.routine_for(cfg, d, None):
-        routine = None   # same as the weekday default: no override stored
-    return d, {"done": clean, "note": note, "routine": routine}
+    patch = {}
+    if "done" in body:
+        done = body["done"] if body["done"] is not None else {}
+        if not isinstance(done, dict):
+            raise ValueError("done must be an object")
+        for k, v in done.items():
+            if k not in ids:
+                raise ValueError(f"unknown habit {k}")
+            if isinstance(v, bool) or not isinstance(v, int) or not 0 <= v <= 20:
+                raise ValueError(f"{k} must be 0–20")
+        patch["done"] = dict(done)
+    if "note" in body:
+        patch["note"] = check_text(body["note"] or "", "note", 20000)
+    if "routine" in body:
+        routine = body["routine"]
+        if routine is not None and (not isinstance(routine, str) or routine not in L.routines(cfg)):
+            raise ValueError("unknown routine")
+        patch["routine"] = None if routine == L.routine_for(cfg, d, None) else routine   # the weekday default isn't stored
+    return d, patch
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -366,8 +369,8 @@ class Handler(BaseHTTPRequestHandler):
                 STORE.put_task(rel, k, body["text"], body["done"], today())
                 return self._send(200, {"ok": True, **read_note(p)})
             if path == "/api/day":
-                d, rec = validate_day(STORE.cfg(), body)
-                STORE.put_day(d, rec)
+                d, patch = validate_day(STORE.cfg(), body)
+                STORE.merge_day(d, patch)
                 return self._send(200, state(d))
             if not isinstance(body, dict) or not isinstance(body.get("label"), str) or not isinstance(body.get("done"), bool):
                 raise ValueError("label and done required")

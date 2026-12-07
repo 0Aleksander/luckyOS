@@ -142,6 +142,16 @@ class TestServer(unittest.TestCase):
             c.sendall(b"POST /api/sync HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\n\r\n")
             self.assertIn(b"411", c.recv(200))
 
+    def test_two_tabs_ticking_different_habits_both_stick(self):
+        t = (self.server.today() - timedelta(days=2)).isoformat()
+        self.req("/api/day", {"date": t, "done": {"alpha": 1}})
+        self.req("/api/day", {"date": t, "done": {"gamma": 2}})            # the other tab never saw alpha
+        self.req("/api/day", {"date": t, "note": "from tab two"})
+        st = json.loads(self.req(f"/api/state?date={t}")[1])
+        self.assertEqual(st["done"], {"alpha": 1, "gamma": 2}); self.assertEqual(st["note"], "from tab two")
+        self.req("/api/day", {"date": t, "done": {"alpha": 0}})
+        self.assertEqual(json.loads(self.req(f"/api/state?date={t}")[1])["done"], {"gamma": 2})
+
     def test_rejects(self):
         t = self.server.today()
         for bad in ({"date": t.isoformat(), "done": {"alpha": True}}, {"date": t.isoformat(), "done": {"x": 1}},
