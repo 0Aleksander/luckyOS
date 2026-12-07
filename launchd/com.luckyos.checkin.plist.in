@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.luckyos.checkin</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>@PYTHON@</string>
+    <string>@REPO@/server.py</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key><string>/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>LUCKYOS_VAULT</key><string>@VAULT@</string>
+    <key>LUCKYOS_HOME_NOTE</key><string>@HOME_NOTE@</string>
+    <key>LUCKYOS_HABITS_NOTE</key><string>@HABITS_NOTE@</string>
+    <key>LUCKYOS_ART_DIR</key><string>@ART_DIR@</string>
+    <key>LUCKYOS_HEALTH_NOTE</key><string>@HEALTH_NOTE@</string>
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>StandardOutPath</key><string>@HOME@/Library/Logs/luckyOS.log</string>
+  <key>StandardErrorPath</key><string>@HOME@/Library/Logs/luckyOS.log</string>
+</dict>
+</plist>
