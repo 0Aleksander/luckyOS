@@ -103,6 +103,8 @@ body.athome{overflow:hidden}.home{position:fixed;inset:0;overflow:hidden;display
 .mdv.deck h3.mh{display:flex;align-items:center;gap:10px;color:var(--ink);font-size:13px;font-family:var(--b);font-weight:600;letter-spacing:.08em;text-transform:uppercase;margin:26px 0 8px}
 .cnt2{margin-left:auto;font:600 13px var(--h);letter-spacing:0;color:var(--gold);border:1px solid #EFB94A66;border-radius:20px;padding:1px 10px}.cnt2.all{background:var(--gold);color:#051712}
 .tasks{margin:0 0 8px}.tasks .row{align-items:flex-start;padding:12px 14px}.tasks .tick{width:32px;height:32px;margin-top:1px}.tasks .t b{font-weight:600;line-height:1.4}.tasks .t small{display:block;margin-top:3px;line-height:1.5}
+.addt{display:flex;align-items:center;gap:14px;padding:8px 14px;min-height:52px}.addt .plus{flex:none;width:32px;height:32px;border-radius:50%;border:2px dashed #ffffff40;display:grid;place-items:center;color:var(--gold);font:600 18px/1 var(--h)}
+.addt input{flex:1;background:none;border:0;outline:0;color:var(--ink);font:inherit;padding:6px 0}.addt input::placeholder{color:var(--mut)}.addt:focus-within .plus{border-color:var(--gold);border-style:solid}.addt.busy{opacity:.55}
 .tasks .row.on .t b{color:var(--mut);text-decoration:line-through;text-decoration-color:#EFB94A99}.tasks .when{flex:none;color:#7fc8a0;font-size:12px;white-space:nowrap;margin-top:6px}
 .sgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,460px),1fr));gap:4px 28px;align-items:start}.sect{min-width:0}
 
@@ -294,7 +296,13 @@ function deckify(){dedupe();const v=document.querySelector('#view .mdv');if(!v||
   const p=v.querySelector('p');if(p&&!p.previousElementSibling?.matches('.list'))p.classList.add('lead');
   v.querySelectorAll('h3.mh').forEach(h=>{let n=h.nextElementSibling,a=0,d=0;while(n&&!n.matches('h2,h3')){n.querySelectorAll&&n.querySelectorAll('.task').forEach(r=>{a++;if(r.classList.contains('on'))d++});n=n.nextElementSibling}
     if(a){h.insertAdjacentHTML('beforeend',`<span class="cnt2${d==a?' all':''}">${d}/${a}</span>`)}});
-  let g=null;[...v.children].forEach(el=>{if(el.matches('h3.mh')){const sec=document.createElement('section');sec.className='sect';if(!g||g.nextElementSibling!==el){g=document.createElement('div');g.className='sgrid';el.before(g)}g.append(sec);let n=el;while(n&&(n===el||!n.matches('h2,h3'))){const nx=n.nextElementSibling;sec.append(n);n=nx}}})}
+  let g=null;[...v.children].forEach(el=>{if(el.matches('h3.mh')){const sec=document.createElement('section');sec.className='sect';if(!g||g.nextElementSibling!==el){g=document.createElement('div');g.className='sgrid';el.before(g)}g.append(sec);let n=el;while(n&&(n===el||!n.matches('h2,h3'))){const nx=n.nextElementSibling;sec.append(n);n=nx}}})
+  v.querySelectorAll('.sect').forEach(sec=>{const l=[...sec.querySelectorAll('.list.tasks')].pop(),h=sec.querySelector('h3.mh');if(!l||!h)return; // add a task: lands at the end of this section in the note
+    l.insertAdjacentHTML('beforeend',`<form class="row addt" data-h="${esc(h.dataset.h)}"><span class="plus" aria-hidden="true">+</span><input name="t" placeholder="Add a task" aria-label="Add a task to ${esc(h.textContent)}" autocomplete="off" maxlength="1000"></form>`)})}
+function redrawNote(d,path,h){if(!P||P.opens!=path)return;const y=scrollY;$('#view .mdv').innerHTML=md(d.md);deckify();scrollTo(0,y);
+  if(h!=null){const f=[...document.querySelectorAll('#view .addt')].find(x=>x.dataset.h==h);if(f)f.querySelector('input').focus({preventScroll:true})}}
+document.addEventListener('submit',e=>{const f=e.target.closest('#view .addt');if(!f||!P)return;e.preventDefault();const inp=f.querySelector('input'),text=inp.value.trim(),path=P.opens,h=f.dataset.h;if(!text||f.classList.contains('busy'))return;
+  f.classList.add('busy');busy=busy.then(()=>api('/api/task/add',{path,heading:h,text})).then(d=>redrawNote(d,path,h)).catch(er=>{f.classList.remove('busy');toast('Didn’t add',er.message)})});
 function md(src){const L=src.split('\n'),o=[];let i=0,tn=0; // tasks counted in order, the same rule as luckyos/tasks.py
   while(i<L.length){const l=L[i];
     if(/^```mermaid/.test(l)){const b=[];i++;while(i<L.length&&!/^```/.test(L[i]))b.push(L[i++]);i++;o.push(`<pre class="mermaid">${esc(b.join('\n'))}</pre>`);continue}
@@ -302,7 +310,7 @@ function md(src){const L=src.split('\n'),o=[];let i=0,tn=0; // tasks counted in 
     if(/^\|/.test(l)){const rows=[];while(i<L.length&&/^\|/.test(L[i]))rows.push(L[i++]);const cells=r=>r.replace(/^\||\|$/g,'').split(/(?<!\\)\|/).map(c=>c.trim().replace(/\\\|/g,'|'));
       const body=rows.filter(r=>!/^\|[\s:|-]+\|?$/.test(r));o.push(`<div class="tw"><table>${body.map((r,k)=>`<tr>${cells(r).map(c=>k?`<td>${inl(c)}</td>`:`<th>${inl(c)}</th>`).join('')}</tr>`).join('')}</table></div>`);continue}
     let m;
-    if(m=l.match(/^(#{1,4})\s+(.*)/)){o.push(`<h${m[1].length+1} class="mh">${inl(m[2])}</h${m[1].length+1}>`);i++;continue}
+    if(m=l.match(/^(#{1,4})\s+(.*)/)){o.push(`<h${m[1].length+1} class="mh" data-h="${esc(m[2].replace(/\s*#*\s*$/,''))}">${inl(m[2])}</h${m[1].length+1}>`);i++;continue}
     if(/^\s*[-*]\s+\[[ xX]\]\s/.test(l)){const it=[];while(i<L.length&&/^\s*[-*]\s+\[[ xX]\]\s/.test(L[i]))it.push(L[i++]);o.push(`<div class="list tasks">${it.map(x=>taskRow(x,tn++)).join('')}</div>`);continue}
     if(/^\s*[-*]\s+/.test(l)){const it=[];while(i<L.length&&/^\s*[-*]\s+/.test(L[i])&&!/^\s*[-*]\s+\[[ xX]\]\s/.test(L[i]))it.push(L[i++].replace(/^(\s*)[-*]\s+/,(x,s)=>s.length?' ':''));o.push(`<ul>${it.map(x=>`<li>${inl(x)}</li>`).join('')}</ul>`);continue}
     if(/^\s*\d+\.\s+/.test(l)){const it=[];while(i<L.length&&/^\s*\d+\.\s+/.test(L[i]))it.push(L[i++].replace(/^\s*\d+\.\s+/,''));o.push(`<ol>${it.map(x=>`<li>${inl(x)}</li>`).join('')}</ol>`);continue}
@@ -385,7 +393,7 @@ addEventListener('keydown',e=>{if(!$('#cmd').hidden||e.metaKey||e.ctrlKey||/INPU
 fetch('/api/home').then(r=>r.json()).then(d=>{H=d;if(!location.hash||location.hash=='#today')history.replaceState(null,'','#home');route()}).catch(e=>toast('Home didn’t load',e.message));
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
   if(b.dataset.task!=null&&P){const row=b.closest('.row'),on=!row.classList.contains('on'),path=P.opens;row.classList.toggle('on',on);b.textContent=on?'✓':'';b.setAttribute('aria-pressed',on);
-    busy=busy.then(()=>api('/api/task',{path,n:+b.dataset.n,text:b.dataset.task,done:on})).then(d=>{if(P&&P.opens==path){const y=scrollY;$('#view .mdv').innerHTML=md(d.md);deckify();scrollTo(0,y)}})
+    busy=busy.then(()=>api('/api/task',{path,n:+b.dataset.n,text:b.dataset.task,done:on})).then(d=>redrawNote(d,path))
       .catch(er=>{row.classList.toggle('on',!on);b.textContent=on?'':'✓';toast('Didn’t save',er.message)});return}
   if(b.dataset.note!=null){api('/api/open',{target:'note',path:b.dataset.note}).catch(()=>toast('Not found in the vault',b.dataset.note));return}
   if(b.dataset.open){api('/api/open',{target:b.dataset.open}).catch(e=>toast('Didn’t open',e.message))}});

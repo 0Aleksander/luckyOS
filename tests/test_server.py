@@ -77,6 +77,17 @@ class TestServer(unittest.TestCase):
         self.assertTrue(c.read_bytes().startswith(b"# C\r\n\r\n- [x] win ")); self.assertTrue(c.read_bytes().endswith(b"\r\n"))
         s, _ = self.req("/api/task", {"path": "../x.md", "text": "Old one", "done": True}); self.assertEqual(s, 400)
 
+    def test_add_task_then_tick_it(self):
+        n = self.vault / "Today.md"; n.write_text("# Today\n\n## Morning\n\n- [ ] one\n\n## Later\n\n- [ ] two\n")
+        s, b = self.req("/api/task/add", {"path": "Today.md", "heading": "Morning", "text": "new  one"}); self.assertEqual(s, 200, b)
+        self.assertIn("- [ ] one\n- [ ] new one\n", json.loads(b)["md"])
+        s, _ = self.req("/api/task/add", {"path": "Today.md", "heading": "Morning", "text": "new one"}); self.assertEqual(s, 409)
+        s, _ = self.req("/api/task/add", {"path": "Today.md", "heading": "Nope", "text": "x"}); self.assertEqual(s, 409)
+        s, _ = self.req("/api/task/add", {"path": "Today.md", "heading": "Morning", "text": "  "}); self.assertEqual(s, 400)
+        s, b = self.req("/api/task", {"path": "Today.md", "n": 1, "text": "new one", "done": True}); self.assertEqual(s, 200, b)
+        self.req("/api/sync", {})
+        self.assertRegex(n.read_text(), r"- \[ \] one\n- \[x\] new one ✅ \d{4}-\d{2}-\d{2}\n\n## Later\n\n- \[ \] two\n$")
+
     def test_surrogate_note_rejected_before_queue(self):
         t = self.server.today().isoformat(); before = self.server.STORE.pending()
         r = urllib.request.Request(f"http://127.0.0.1:{self.port}/api/day", headers={"Content-Type": "application/json"},

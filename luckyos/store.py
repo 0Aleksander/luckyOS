@@ -27,12 +27,14 @@ class Store:
         self.timer = None
         self.last = None   # result of the last flush
         self.days, self.oneoffs, self.tasks = {}, {}, {}
+        self.adds = {}   # json [note, heading, text] -> date added; written before the ticks
         if state_file.exists():
             try:
                 s = json.loads(state_file.read_text())
                 self.days = {k: V.normalise(r) for k, r in (s.get("days") or {}).items()}
                 self.oneoffs = s.get("oneoffs") or {}
                 self.tasks = {self._tkey(t[0], t[1], t[2]): [bool(t[3]), t[4]] for t in s.get("tasks") or []}
+                self.adds = {json.dumps(a[:3], ensure_ascii=False): a[3] for a in s.get("adds") or []}
             except (ValueError, AttributeError, UnicodeDecodeError, TypeError, IndexError) as e:
                 bad = state_file.with_name(f"{state_file.name}.corrupt-{time.strftime('%Y%m%d-%H%M%S')}")
                 state_file.rename(bad)   # keep it for a human, never drop it
@@ -70,10 +72,16 @@ class Store:
         """A note's text with its queued task ticks applied, so the page sees them before they're written."""
         with self.lock:
             mine = [(json.loads(k), v) for k, v in self.tasks.items() if json.loads(k)[0] == rel]
-        return self._apply(text, mine)
+            adds = [json.loads(k) for k in self.adds if json.loads(k)[0] == rel]
+        return self._apply(text, mine, adds)
 
     @staticmethod
-    def _apply(text: str, items) -> str:
+    def _apply(text: str, items, adds=()) -> str:
+        for _, heading, body in adds:   # new tasks first: the ticks' numbers were counted with them in
+            try:
+                text = T.add_task(text, heading, body)
+            except T.NoSection:
+                text = T.add_task(text, "", body)   # heading renamed meanwhile: keep the task, at the end
         for (rel, n, want), (done, d) in items:
             try:
                 text = T.set_task(text, n, want, done, date.fromisoformat(d))
@@ -83,7 +91,7 @@ class Store:
 
     def pending(self) -> int:
         with self.lock:
-            return len(self.days) + len(self.oneoffs) + len(self.tasks)
+            return len(self.days) + len(self.oneoffs) + len(self.tasks) + len(self.adds)
 
     # ---- writes ----
     def put_day(self, d: date, rec: dict):
@@ -119,6 +127,11 @@ class Store:
             self.tasks[self._tkey(rel, n, text)] = [done, d.isoformat()]
             self._changed()
 
+    def add_task(self, rel: str, heading: str, text: str, d: date):
+        with self.lock:
+            self.adds[json.dumps([rel, heading, text], ensure_ascii=False)] = d.isoformat()
+            self._changed()
+
     def _changed(self, delay=None):
         self._save()
         self._schedule(self.delay if delay is None else delay)
@@ -134,7 +147,8 @@ class Store:
     def _save(self):
         with self.lock:
             s = {"days": self.days, "oneoffs": self.oneoffs,
-                 "tasks": [[*json.loads(k), *v] for k, v in self.tasks.items()]}
+                 "tasks": [[*json.loads(k), *v] for k, v in self.tasks.items()],
+                 "adds": [[*json.loads(k), v] for k, v in self.adds.items()]}
             atomic_write(self.state_file, json.dumps(s, ensure_ascii=False))
 
     # ---- flush: snapshot (locked) → write + git (unlocked) → reconcile (locked) ----
@@ -146,13 +160,17 @@ class Store:
         with self.lock:
             if self.timer:
                 self.timer.cancel(); self.timer = None
-            if not (self.days or self.oneoffs or self.tasks):
+            if not (self.days or self.oneoffs or self.tasks or self.adds):
                 return self.last or {"pushed": True, "committed": False, "error": None}
-            days, oneoffs, tasks = dict(self.days), dict(self.oneoffs), dict(self.tasks)
-        by_note = {}
+            days, oneoffs, tasks, adds = dict(self.days), dict(self.oneoffs), dict(self.tasks), dict(self.adds)
+        by_note, adds_by = {}, {}
         for k, v in tasks.items():
             key = json.loads(k)
             by_note.setdefault(key[0], []).append((key, v))
+        for k in adds:
+            key = json.loads(k)
+            adds_by.setdefault(key[0], []).append(key)
+            by_note.setdefault(key[0], [])
 
         def write():
             paths = []
@@ -174,14 +192,14 @@ class Store:
                 if not p.is_file():
                     continue
                 t, nl = read(p)
-                new = self._apply(t, items)
+                new = self._apply(t, items, adds_by.get(rel, ()))
                 if new != t:
                     atomic_write(p, new, nl)
                 paths.append(p)
             return paths
 
         parts = ([max(days)] if days else []) + (["one-offs"] if oneoffs else []) + [Path(r).stem for r in by_note]
-        msg = ("Lock-in " if days or oneoffs else "luckyOS: ticks in ") + ", ".join(parts[:3]) + (" …" if len(parts) > 3 else "")
+        msg = ("Lock-in " if days or oneoffs else "luckyOS: tasks in " if adds else "luckyOS: ticks in ") + ", ".join(parts[:3]) + (" …" if len(parts) > 3 else "")
         targets = [V.daily_path(self.vault, date.fromisoformat(k)) for k in days] + \
                   ([self.vault / C.HABITS_NOTE] if oneoffs else []) + [self.vault / r for r in by_note]
         try:
@@ -200,7 +218,7 @@ class Store:
             self._schedule(max(self.delay * 5, 30))
             return res
         with self.lock:   # on the remote (or git is off and it's written): drop what we flushed, keep newer edits
-            for q, snap in ((self.days, days), (self.oneoffs, oneoffs), (self.tasks, tasks)):
+            for q, snap in ((self.days, days), (self.oneoffs, oneoffs), (self.tasks, tasks), (self.adds, adds)):
                 for k, v in snap.items():
                     if q.get(k) == v:
                         del q[k]

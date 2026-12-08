@@ -55,3 +55,41 @@ def set_task(text: str, n: int, want: str, done: bool, day: date) -> str:
     lines = text.split("\n")
     lines[i] = f"{prefix}[x] {body} ✅ {day.isoformat()}" if done else f"{prefix}[ ] {body}"
     return "\n".join(lines)
+
+
+HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
+
+
+class NoSection(LookupError):
+    """The heading the page added under isn't in the note (or is there twice)."""
+
+
+def add_task(text: str, heading: str, body: str) -> str:
+    """Add `- [ ] body` at the end of the tasks under `heading` ("" = the end of the note).
+    Idempotent: if that section already has a task with this text, the note comes back unchanged."""
+    lines, fence, heads = text.split("\n"), False, []
+    for i in range(body_start(lines), len(lines)):
+        if lines[i].startswith("```"):
+            fence = not fence
+        elif not fence and HEADING.match(lines[i]):
+            heads.append(i)
+    if heading.strip():
+        at = [i for i in heads if HEADING.match(lines[i]).group(2) == heading.strip()]
+        if len(at) != 1:
+            raise NoSection(heading)
+        a = at[0]
+        b = next((i for i in heads if i > a), len(lines))
+    else:
+        a, b = (heads[-1] if heads else body_start(lines) - 1), len(lines)
+    mine = [t for t in find(text) if a < t[0] < b]
+    if any(t[3].strip() == body.strip() for t in mine):
+        return text
+    if mine:
+        at, prefix = mine[-1][0], mine[-1][1].replace("*", "-")
+    else:
+        at, prefix = a, "- "
+        for i in range(a + 1, b):
+            if lines[i].strip():
+                at = i
+    lines.insert(at + 1, f"{prefix}[ ] {body.strip()}")
+    return "\n".join(lines)

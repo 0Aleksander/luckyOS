@@ -26,4 +26,14 @@ class TestTasks(unittest.TestCase):
         t = "- [ ] new one\n- [ ] mine\n"
         self.assertIn("- [x] mine", T.set_task(t, 0, "mine", True, D))
 
+    def test_add_task_to_section(self):
+        t = "---\nx: 1\n---\n# Today\n\n## 1 · Morning\n\n- [x] pitch ✅ 2026-12-08\n- [ ] call\n\n## 2 · School\n\nJust words.\n\n## Not today\n\nLater.\n"
+        out = T.add_task(t, "1 · Morning", "  ring home ")
+        self.assertIn("- [ ] call\n- [ ] ring home\n\n## 2", out)
+        self.assertEqual(T.add_task(out, "1 · Morning", "ring home"), out)   # idempotent
+        self.assertIn("Just words.\n- [ ] labs\n\n## Not", T.add_task(t, "2 · School", "labs"))
+        self.assertTrue(T.add_task(t, "", "end").endswith("Later.\n- [ ] end\n"))
+        with self.assertRaises(T.NoSection): T.add_task(t, "Gone", "x")
+        self.assertEqual(T.add_task("", "", "a"), "- [ ] a\n")
+
 if __name__ == "__main__": unittest.main()

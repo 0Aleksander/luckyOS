@@ -354,7 +354,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self._same_site():
             return self._send(403, {"error": "same site only"})
         path = urlparse(self.path).path
-        if path not in ("/api/day", "/api/oneoff", "/api/task", "/api/sync", "/api/open"):
+        if path not in ("/api/day", "/api/oneoff", "/api/task", "/api/task/add", "/api/sync", "/api/open"):
             return self._send(404, {"error": "not found"})
         if not (self.headers.get("Content-Type") or "").startswith("application/json"):
             return self._send(415, {"error": "json only"})
@@ -380,6 +380,25 @@ class Handler(BaseHTTPRequestHandler):
                 threading.Thread(target=STORE.flush, daemon=True).start()   # never git in a request thread
                 subprocess.run(["open", "obsidian://open?path=" + quote(str(p))], check=False, timeout=10)
                 return self._send(204)
+            if path == "/api/task/add":
+                if not isinstance(body, dict) or not isinstance(body.get("text"), str) or not isinstance(body.get("heading", ""), str):
+                    raise ValueError("path, heading and text required")
+                text = " ".join(check_text(body["text"], "task", 1000).split())
+                heading = check_text(body.get("heading", ""), "heading", 500).strip()
+                if not text:
+                    raise ValueError("write the task first")
+                p = note_path(str(body.get("path", "")))
+                if not p:
+                    raise ValueError("no such note")
+                rel = rel_of(p)
+                now = STORE.overlay(rel, read(p)[0])
+                try:
+                    if T.add_task(now, heading, text) == now:
+                        return self._send(409, {"error": "that task is already there"})
+                except T.NoSection:
+                    return self._send(409, {"error": "that section changed in the note, reload"})
+                STORE.add_task(rel, heading, text, today())
+                return self._send(200, {"ok": True, **read_note(p)})
             if path == "/api/task":
                 if not isinstance(body, dict) or not isinstance(body.get("text"), str) or not isinstance(body.get("done"), bool):
                     raise ValueError("path, n, text and done required")
