@@ -65,6 +65,16 @@ class TestServer(unittest.TestCase):
         s, b = self.req("/api/home"); self.assertEqual(s, 200, b); d = json.loads(b)
         self.assertEqual([p["id"] for p in d["panels"]], ["lock-in", "system-map"])
         self.assertEqual(d["panels"][0]["artist"], "Bellows"); self.assertEqual(d["panels"][1]["opens"], "Map.md")
+        self.assertEqual(d["panels"][0]["tabs"], [{"id": "lock-in", "name": "Lock-in", "opens": "checklist"}]); self.assertFalse(d["panels"][0]["hidden"])
+        home.write_text(home.read_text().replace("| Panel | Line | Picture | Opens |\n| --- | --- | --- | --- |", "| Panel | Line | Picture | Opens | Tabs | Show |\n| --- | --- | --- | --- | --- | --- |")
+                        .replace("| Lock-in | Show up | a.jpg | checklist |", "| Today | Show up | a.jpg | checklist | Plan=Map.md; Habits=checklist; broken |  |")
+                        .replace("| System map | All of it | b.jpg | Map.md |", "| System map | All of it | b.jpg | Map.md |  | hidden |"))
+        d = json.loads(self.req("/api/home")[1]); t = d["panels"][0]
+        self.assertEqual([(x["id"], x["opens"]) for x in t["tabs"]], [("plan", "Map.md"), ("habits", "checklist")])
+        self.assertEqual(t["opens"], "Map.md"); self.assertTrue(d["panels"][1]["hidden"])
+        home.write_text(home.read_text().replace("| Panel | Line | Picture | Opens | Tabs | Show |\n| --- | --- | --- | --- | --- | --- |", "| Panel | Line | Picture | Opens |\n| --- | --- | --- | --- |")
+                        .replace("| Today | Show up | a.jpg | checklist | Plan=Map.md; Habits=checklist; broken |  |", "| Lock-in | Show up | a.jpg | checklist |")
+                        .replace("| System map | All of it | b.jpg | Map.md |  | hidden |", "| System map | All of it | b.jpg | Map.md |"))
         s, b = self.req("/art/a.jpg"); self.assertEqual((s, b), (200, b"\xff\xd8x"))
         for bad in ("/art/..%2F..%2FMap.md", "/art/missing.jpg", "/art/../luckyOS%20home.md"):
             s, _ = self.req(bad); self.assertEqual(s, 404, bad)

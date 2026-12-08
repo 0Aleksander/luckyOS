@@ -196,6 +196,8 @@ body.docked .cov{top:46%}
 .pl .pg{display:block;text-align:left;background:#ffffff06;border:1px solid var(--line);border-radius:14px;padding:12px 14px;font-weight:600;font-size:14px;color:var(--ink);text-decoration:none}.pl .pg:hover{border-color:var(--gold)}.pl .pg span{display:block;color:#7d8d89;font-weight:500;font-size:12.5px}
 .pl .sync2{color:var(--mut);font-size:13px;margin:18px 0 0}.pl .sync2.ok{color:#7fc8a0}.pl .sync2.err{color:#ff9a8a}
 body.pipe .hero{height:clamp(130px,17vh,170px);margin-bottom:18px}body.pipe .htx h1{font-size:clamp(28px,2.8vw,40px)}
+.dtabs{display:flex;gap:6px;margin:-6px 0 20px;flex-wrap:wrap}.dtabs button{border:1px solid var(--line);background:var(--card);border-radius:99px;padding:9px 20px;font:600 15px var(--b);color:var(--mut);min-height:42px;transition:background .15s,color .15s}
+.dtabs button:hover{color:var(--ink);border-color:#ffffff40}.dtabs button[aria-selected=true]{background:var(--cream);color:#051712;border-color:var(--cream)}
 #plScrim{position:fixed;inset:0;background:#000a;z-index:30;opacity:0;pointer-events:none;transition:opacity .2s}#plScrim.on{opacity:1;pointer-events:auto}
 #plDr{position:fixed;top:0;right:0;bottom:0;width:min(540px,100%);background:#071d17;border-left:1px solid var(--line);z-index:31;transform:translateX(100%);transition:transform .25s ease;overflow-y:auto;padding:26px 28px 120px}
 #plDr.on{transform:none}#plDr .x{position:absolute;top:18px;right:18px;border:1px solid var(--line);border-radius:99px;width:38px;height:38px}#plDr .x:hover{border-color:var(--gold)}
@@ -225,6 +227,7 @@ body.pipe .hero{height:clamp(130px,17vh,170px);margin-bottom:18px}body.pipe .htx
 <main class="side">
 <div class="top"><button class="back" id="back" aria-label="Home">‹ Home</button><span class="brand" id="ptitle">luckyOS</span><button class="ask" id="cmdBtn"><span>Do something…</span><kbd>/</kbd></button></div>
 <header class="hero" id="hero"><img id="hpic" alt=""><div class="htx"><span class="k" id="hk"></span><h1 id="ht"></h1><small id="hc"></small></div></header>
+<nav class="dtabs" id="dtabs" aria-label="Tabs" hidden></nav>
 <div class="card" style="max-width:640px">
 <div class="tabs" role="tablist" id="tabs"></div>
 <section id="view"></section>
@@ -309,7 +312,7 @@ function season(){const s=S.season;
   ${s.breaks.length?`<div class="sec"><div class="sh"><span>Missed twice</span></div>${s.breaks.slice(-8).reverse().map(b=>`<div class="flag">${esc(b.label)} <small>· ${short(b.date)}</small></div>`).join('')}</div>`:'<p class="note">Never missed twice so far.</p>'}`}
 
 function toast(t,s){const e=$('#rc');e.innerHTML=`<b>${esc(t)}</b>${esc(s||'')}`;e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>e.hidden=true,2600)}
-function setTab(k){tab=k;history.replaceState(null,'','#'+(P?P.id:'lock-in')+'/'+k);render();scrollTo({top:0})}
+function setTab(k){tab=k;history.replaceState(null,'','#'+(P?P.id+(P.multi?'/'+P.tab:''):'lock-in')+'/'+k);render();scrollTo({top:0})}
 
 document.addEventListener('click',e=>{if(e.target.id=='cmd')return pal(0);const b=e.target.closest('button');if(!b||!S)return;const d=b.dataset;
   if(d.tab)return setTab(d.tab);
@@ -320,12 +323,12 @@ document.addEventListener('click',e=>{if(e.target.id=='cmd')return pal(0);const 
   if(d.plus||d.minus){const id=d.plus||d.minus,done={...S.done};done[id]=Math.max(0,(done[id]||0)+(d.plus?1:-1));if(!done[id])delete done[id];return save({done})}
   if(d.oo){const o=S.oneoffs.find(x=>x.label==d.oo);o.done=!o.done;o.date=o.done?S.today:null;render();busy=busy.then(()=>api('/api/oneoff',{label:o.label,done:o.done})).then(r=>{S.oneoffs=r.oneoffs;S.sync.pending=1;render()}).catch(err=>{toast('Didn’t save',err.message);load(S.date)})}});
 
-const CK=()=>(H&&H.panels.find(p=>p.opens=='checklist')||{}).id,inCk=k=>()=>{const c=CK();if(c){go(c,k)}};
+const CK=()=>{const d=H&&H.all.find(p=>p.tabs.some(t=>t.opens=='checklist'));if(!d)return;const t=d.tabs.find(t=>t.opens=='checklist');return d.tabs.length>1?d.id+'/'+t.id:d.id},inCk=k=>()=>{const c=CK();if(c){go(c,k)}};
 const ACTS0=[['Home','Panels',()=>go()],['Today','Checklist',inCk('today')],['This week','Checklist',inCk('week')],['One-offs','Checklist',inCk('oneoffs')],['Season score','Checklist',inCk('season')],
  ['Open today’s note','Obsidian',()=>api('/api/open',{target:'today'}).catch(e=>toast('Didn’t open',e.message))],['Open the habit list','Obsidian · edit habits here',()=>api('/api/open',{target:'habits'}).catch(e=>toast('Didn’t open',e.message))],['Open Health log','Obsidian',()=>api('/api/open',{target:'health'}).catch(e=>toast('Didn’t open',e.message))],
  ['Open the home panels note','Obsidian · edit panels and pictures here',()=>api('/api/open',{target:'home'}).catch(e=>toast('Didn’t open',e.message))],
  ['Push to the vault now','Git',()=>api('/api/sync',{}).then(()=>load(S.date))]];
-const ACTS=()=>[['Bottom bar: '+(dockMode()?'switch to tiles':'switch to dock'),'Look',()=>{localStorage.bar=dockMode()?'tiles':'dock';drawDock()}],...ACTS0,...(H?H.panels.map(p=>[p.title,'Panel',()=>go(p.id)]):[]),...(S?S.routines.map(r=>[r.label+' today','Routine',()=>{inCk('today')();save({routine:r.id})}]):[])];
+const ACTS=()=>[['Bottom bar: '+(dockMode()?'switch to tiles':'switch to dock'),'Look',()=>{localStorage.bar=dockMode()?'tiles':'dock';drawDock()}],...ACTS0,...(H?H.all.flatMap(p=>p.tabs.length>1?p.tabs.map(t=>[p.title+' · '+t.name,p.hidden?'Page':'Deck',()=>go(p.id+'/'+t.id)]):[[p.title,p.hidden?'Page':'Deck',()=>go(p.id)]]):[]),...(S?S.routines.map(r=>[r.label+' today','Routine',()=>{inCk('today')();save({routine:r.id})}]):[])];
 let sel=0;
 function run(a){pal(0);a[2]();toast(a[0],a[1])}
 function pal(o){$('#cmd').hidden=!o;if(o){$('#cq').value='';sel=0;list();$('#cq').focus()}}
@@ -497,7 +500,7 @@ setInterval(()=>{if(PD&&P&&P.opens.startsWith('pipeline:')&&PD.sync.pending)api(
 
 /* Home: one painted panel per part of life, all chosen in the vault */
 const art=p=>p&&p.picture?'/art/'+encodeURIComponent(p.picture):'';
-function live(p){if(!S||p.opens!='checklist')return '';const it=S.groups.flatMap(g=>g.items);return `<span class="lv">${it.filter(i=>i.done).length}/${it.length} today${S.season.score!=null?' · season '+S.season.score+'%':''}</span>`}
+function live(p){if(!S||!(p.tabs||[]).some(t=>t.opens=='checklist'))return '';const it=S.groups.flatMap(g=>g.items);return `<span class="lv">${it.filter(i=>i.done).length}/${it.length} today${S.season.score!=null?' · season '+S.season.score+'%':''}</span>`}
 let cov=[],rm=0,built='';
 function buildHome(){const n=H.panels.length;$('#hday').textContent=new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'});
   if(!n){$('#flow').innerHTML=`<div class="empty"><h1>No panels yet</h1><p class="sub">Add rows to the vault note ${esc(H.missing||'luckyOS home')}.</p></div>`;cov=[];return}
@@ -508,17 +511,20 @@ function drawHome(){if(!H)return;if(built!==JSON.stringify(H.panels))buildHome()
   cov.forEach((c,i)=>{const k=((i-hi)%n+n*1.5)%n-n/2|0,kk=n==2&&k?-1:k,a=Math.abs(kk),s=Math.sign(kk);c.classList.toggle('on',!kk);c.querySelector('.tx').inert=!!kk;
     c.style.zIndex=20-a;c.style.opacity=a>3?0:1;c.style.pointerEvents=a>3?'none':'';c.style.visibility=a>3?'hidden':'';c.style.filter=kk?`brightness(${a>1?.4:.58})`:'none';
     c.style.transform=`translate(-50%,-50%) translateX(${kk?s*((ph?66:56)+(a-1)*17):0}%) translateZ(${kk?-260-a*70:0}px) rotateY(${kk?-s*52:0}deg)`;
-    const p=H.panels[i];c.querySelector('.lvp').innerHTML=p.opens=='checklist'?live(p):''});
+    const p=H.panels[i];c.querySelector('.lvp').innerHTML=live(p)});
   const p=H.panels[hi];rm=1-rm;const r=$('#r'+rm);r.style.backgroundImage=p.picture?`url("${art(p)}")`:'none';r.classList.add('on');$('#r'+(1-rm)).classList.remove('on')}
 function go(id,sub){location.hash=id?id+(sub?'/'+sub:''):'home'}
-function route(){if(!H)return;const[id,sub]=decodeURIComponent(location.hash.slice(1)).split('/');P=H.panels.find(p=>p.id==id)||null;
+function route(){if(!H)return;const seg=decodeURIComponent(location.hash.slice(1)).split('/'),D=H.all.find(p=>p.id==seg[0])||null;let sub=seg[1];
+  if(D){const multi=D.tabs.length>1,t=multi&&D.tabs.find(t=>t.id==seg[1]);if(t)sub=seg[2];const cur=t||D.tabs[0];P={...D,opens:cur.opens,tab:cur.id,multi}}else P=null;
+  $('#dtabs').innerHTML=P&&P.multi?P.tabs.map(t=>`<button data-dt="${esc(t.id)}" aria-selected="${t.id==P.tab}">${esc(t.name)}</button>`).join(''):'';$('#dtabs').hidden=!(P&&P.multi);
   $('#home').hidden=!!P;$('#panel').hidden=!P;document.body.classList.toggle('athome',!P);document.body.classList.toggle('nopic',!!P);
   if(!P){pClose();const i=H.panels.findIndex(p=>p.id==sessionStorage.lastPanel);if(i>=0)hi=i;drawHome();document.title='luckyOS';return}
-  sessionStorage.lastPanel=P.id;hi=H.panels.indexOf(P);document.title=P.title+' · luckyOS';
+  sessionStorage.lastPanel=P.id;{const i=H.panels.findIndex(p=>p.id==P.id);if(i>=0)hi=i}document.title=P.title+' · luckyOS';
   $('#pic').src=art(P);$('#pic').style.objectPosition=P.focus||'50% 50%';$('#pic').hidden=!P.picture;$('#capT').textContent=P.art||'';$('#capA').textContent=P.artist||'';$('#ptitle').textContent=P.title;
   $('#hpic').src=art(P);$('#hpic').style.objectPosition=P.focus||'50% 35%';$('#hero').classList.toggle('noart',!P.picture);$('#hk').textContent=P.title;$('#ht').textContent=P.line||P.title;$('#hc').textContent=P.art?P.art+(P.artist?' · '+P.artist:''):'';
   const ck=P.opens=='checklist';document.body.classList.toggle('pipe',P.opens.startsWith('pipeline:'));$('#tabs').hidden=!ck;$('#sync').hidden=!ck;document.body.classList.toggle('wide',!ck);
   if(typeof pClose=='function'&&!P.opens.startsWith('pipeline:'))pClose();if(ck){tab=TABS.some(t=>t[0]==sub)?sub:'today';S?render():load()}else{$('#tabs').innerHTML='';P.opens.startsWith('pipeline:')?loadPipe(P.opens.slice(9).trim()):/\.html$/i.test(P.opens)?loadPage(P.opens):loadNote(P.opens)}scrollTo({top:0})}
+document.addEventListener('click',e=>{const b=e.target.closest('#dtabs button');if(b&&P)go(P.id+'/'+b.dataset.dt)});
 addEventListener('hashchange',()=>route()); // looked up on each change: later code wraps route (the dock)
 let drag=0;
 document.addEventListener('click',e=>{const z=document.getElementById('zoom');if(z){z.remove();return}const m=e.target.closest('.mdv pre.mermaid');if(!m||!m.querySelector('svg'))return;const d=document.createElement('div');d.id='zoom';d.title='Click or Esc to close';d.append(m.querySelector('svg').cloneNode(true));document.body.append(d)});
@@ -535,7 +541,7 @@ addEventListener('resize',()=>{if(P)return;document.body.classList.add('boot');d
 addEventListener('keydown',e=>{if(!$('#cmd').hidden||e.metaKey||e.ctrlKey||/INPUT|TEXTAREA/.test(document.activeElement.tagName))return;
   if(P){const st=document.querySelector('#view .stepper');if(st&&st.step){if(['ArrowRight',' ','PageDown','Enter'].includes(e.key)){e.preventDefault();return st.step(1)}if(['ArrowLeft','PageUp','Backspace'].includes(e.key)){e.preventDefault();return st.step(-1)}}if(e.key=='Escape'&&!document.fullscreenElement)go();return}
   if(e.key=='ArrowLeft'){hi--;drawHome()}else if(e.key=='ArrowRight'){hi++;drawHome()}else if(e.key=='Enter'&&H&&H.panels[hi]){e.preventDefault();go(H.panels[hi].id)}});
-fetch('/api/home').then(r=>r.json()).then(d=>{H=d;if(!location.hash||location.hash=='#today')history.replaceState(null,'','#home');route()}).catch(e=>toast('Home didn’t load',e.message));
+fetch('/api/home').then(r=>r.json()).then(d=>{H=d;H.all=d.panels;H.panels=d.panels.filter(p=>!p.hidden);if(!location.hash||location.hash=='#today')history.replaceState(null,'','#home');route()}).catch(e=>toast('Home didn’t load',e.message));
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
   if(b.dataset.task!=null&&P){const row=b.closest('.row'),on=!row.classList.contains('on'),path=P.opens;row.classList.toggle('on',on);b.textContent=on?'✓':'';b.setAttribute('aria-pressed',on);
     busy=busy.then(()=>api('/api/task',{path,n:+b.dataset.n,text:b.dataset.task,done:on})).then(d=>redrawNote(d,path))

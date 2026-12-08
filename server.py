@@ -65,6 +65,10 @@ def md_table(text: str, heading: str) -> list:
     return rows
 
 
+def slug(v: str) -> str:
+    return "".join(ch if ch.isalnum() else "-" for ch in v.strip().lower()).strip("-")
+
+
 def focus(v: str) -> str:
     """Where a picture is anchored when cropped, e.g. "50% 60%". Anything else = centre."""
     v = v.strip()
@@ -84,8 +88,15 @@ def home() -> dict:
         if not name:
             continue
         c = credits.get(pic, {})
-        panels.append({"id": "".join(ch if ch.isalnum() else "-" for ch in name.lower()).strip("-"),
-                       "title": name, "line": r.get("line", ""), "opens": opens,
+        tabs = []
+        for part in r.get("tabs", "").split(";"):   # "Plan=Today.md; Habits=checklist": one deck, several tabs
+            label, _, target = part.partition("=")
+            if label.strip() and target.strip():
+                tabs.append({"id": slug(label), "name": label.strip(), "opens": target.strip()})
+        if not tabs:
+            tabs = [{"id": slug(name), "name": name, "opens": opens}]
+        panels.append({"id": slug(name), "tabs": tabs, "hidden": r.get("show", "").strip().lower() == "hidden",
+                       "title": name, "line": r.get("line", ""), "opens": tabs[0]["opens"],
                        "picture": pic, "icon": r.get("icon", ""), "art": c.get("title", ""), "artist": c.get("artist", ""),
                        "focus": focus(c.get("focus", ""))})
     return {"panels": panels}

@@ -16,6 +16,10 @@ make stop      # turn it off
 
 ## Setup
 
+### Decks, tabs and hidden panels
+
+The home note's `## Panels` table can have a **Tabs** column (`Plan=Today.md; Habits=checklist`: one deck, several tabs, the first opens first) and a **Show** column (`hidden` = not in the cover flow or dock, still opens from the `/` palette). Every deck tab is in the palette too. Keep the dock to a handful of decks and put the rest in tabs.
+
 Put your own paths in `local.mk` (ignored by git), for example:
 
 ```
