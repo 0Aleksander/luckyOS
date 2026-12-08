@@ -13,7 +13,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
 sys.path.insert(0, str(Path(__file__).parent))
-from luckyos import config as C, logic as L, tasks as T, vault as V  # noqa: E402
+from luckyos import config as C, logic as L, pipeline as PL, tasks as T, vault as V  # noqa: E402
 from luckyos.gitsync import sync  # noqa: E402
 from luckyos.fsutil import atomic_write, read  # noqa: E402
 from luckyos.store import Store  # noqa: E402
@@ -148,6 +148,15 @@ def read_note(p: Path) -> dict:
     """Markdown of a vault note without its frontmatter, with queued task ticks applied, for the page."""
     text = STORE.overlay(rel_of(p), read(p)[0])
     return {"md": T.strip_frontmatter(text), "updated": datetime.fromtimestamp(p.stat().st_mtime).isoformat(timespec="minutes")}
+
+
+def read_pipeline(p: Path) -> dict:
+    """A pipeline note as data for the page, with queued changes applied."""
+    try:
+        d = PL.parse(STORE.overlay(rel_of(p), read(p)[0]))
+    except PL.Missing:
+        return {"missing": rel_of(p) + " has no ## Leads table"}
+    return {**d, "path": rel_of(p), "today": today().isoformat(), "sync": {"pending": STORE.pending(), "last": STORE.last}}
 
 
 def today() -> date:
@@ -330,6 +339,9 @@ class Handler(BaseHTTPRequestHandler):
                 rel = q.get("path", [""])[0]
                 p = note_path(rel)
                 return self._send(200, read_note(p) if p else {"md": "", "missing": rel})
+            if url.path == "/api/pipeline":
+                p = note_path(q.get("path", [""])[0])
+                return self._send(200, read_pipeline(p) if p else {"missing": q.get("path", [""])[0]})
             if url.path == "/page":
                 p = page_path(q.get("path", [""])[0])
                 if not p:
@@ -354,7 +366,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self._same_site():
             return self._send(403, {"error": "same site only"})
         path = urlparse(self.path).path
-        if path not in ("/api/day", "/api/oneoff", "/api/task", "/api/task/add", "/api/sync", "/api/open"):
+        if path not in ("/api/day", "/api/oneoff", "/api/task", "/api/task/add", "/api/pipeline", "/api/sync", "/api/open"):
             return self._send(404, {"error": "not found"})
         if not (self.headers.get("Content-Type") or "").startswith("application/json"):
             return self._send(415, {"error": "json only"})
@@ -380,6 +392,22 @@ class Handler(BaseHTTPRequestHandler):
                 threading.Thread(target=STORE.flush, daemon=True).start()   # never git in a request thread
                 subprocess.run(["open", "obsidian://open?path=" + quote(str(p))], check=False, timeout=10)
                 return self._send(204)
+            if path == "/api/pipeline":
+                if not isinstance(body, dict) or not isinstance(body.get("ops"), list) or not 0 < len(body["ops"]) <= 10:
+                    raise ValueError("path and 1–10 ops required")
+                p = note_path(str(body.get("path", "")))
+                if not p:
+                    raise ValueError("no such note")
+                ops = [PL.check(op) for op in body["ops"]]
+                rel = rel_of(p)
+                now = STORE.overlay(rel, read(p)[0])
+                try:
+                    for op in ops:
+                        now = PL.apply(now, op)
+                except PL.Missing as e:
+                    return self._send(409, {"error": f"{e} isn't in the note any more, reload"})
+                STORE.add_pipe(rel, ops)
+                return self._send(200, read_pipeline(p))
             if path == "/api/task/add":
                 if not isinstance(body, dict) or not isinstance(body.get("text"), str) or not isinstance(body.get("heading", ""), str):
                     raise ValueError("path, heading and text required")

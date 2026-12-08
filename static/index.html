@@ -149,6 +149,68 @@ body.docked .dock{display:flex}body.docked .rail,body.docked .hints{display:none
 .dock button:hover .tip,.dock button:focus-visible .tip{opacity:1;transform:translateX(-50%)}
 body.docked .cov{top:46%}
 @media(max-width:760px){.dock button{width:34px}.dock .tip{display:none}}
+/* Pipeline panel: a CRM from one vault note (Leads + Log tables) — Today / Pipeline / Cold mail / Plan */
+.pl{--red:#E8907A;--redd:#e8907a24;--grn:#8FBF9F;--grnd:#8fbf9f26;--goldd:#efb94a24;--c2:#0d2821}
+.pl .kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:-6px 0 18px}
+.pl .kpi{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px}.pl .kpi b{display:block;font:700 34px/1 var(--h);font-stretch:85%}.pl .kpi span{color:var(--mut);font-size:13px}
+.pl .kpi.goal{border-color:#efb94a73}.pl .kpi.goal b{color:var(--gold)}
+.pl .ptabs{position:sticky;top:0;z-index:4;display:flex;align-items:center;justify-content:space-between;gap:14px;padding:10px 0 14px;background:linear-gradient(var(--bg) 82%,#05171200)}
+.pl .pt{display:flex;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:99px;padding:5px}
+.pl .pt button{border-radius:99px;padding:8px 18px;font-weight:600;color:var(--mut);display:flex;gap:8px;align-items:center;min-height:40px}.pl .pt button:hover{color:var(--ink)}
+.pl .pt .n{font-size:11.5px;background:#ffffff14;border-radius:99px;padding:1px 7px}
+.pl .pt button[aria-selected=true]{background:var(--gold);color:#051712}.pl .pt button[aria-selected=true] .n{background:#05171222}
+.pl .find{background:var(--card);border:1px solid var(--line);border-radius:99px;padding:9px 16px;width:240px;outline:0;font-size:14px}.pl .find:focus{border-color:var(--gold)}
+.pl .g2{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:24px;align-items:start}
+.pl .sh2{display:flex;align-items:center;gap:10px;color:var(--mut);font:600 12.5px var(--b);letter-spacing:.12em;text-transform:uppercase;margin:6px 0 10px}.pl .sh2 i{font-style:normal;letter-spacing:0;text-transform:none;color:#6f807b;font-weight:500}
+.pl .grp{margin-bottom:22px}
+.pl .task{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:14px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:13px 13px 13px 15px;margin-bottom:9px;cursor:pointer;transition:background .2s,opacity .25s,transform .25s}
+.pl .task:hover{background:var(--c2)}.pl .task.over{border-color:#e8907a59}.pl .task.now{border-color:#efb94a66}.pl .task.gone{opacity:0;transform:translateX(28px)}
+.pl .av{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;font:700 15px var(--h);background:#ffffff10}
+.pl .av.r{background:var(--redd);color:var(--red)}.pl .av.g{background:var(--goldd);color:var(--gold)}.pl .av.gr{background:var(--grnd);color:var(--grn)}
+.pl .who{font-weight:700}.pl .org{color:#7d8d89;font-size:13px;margin-left:6px}.pl .what{color:#e4ebe9;font-size:14.5px;margin-top:2px}
+.pl .acts{display:flex;gap:6px;align-items:center}
+.pl .chip{font:600 11.5px/1 var(--b);padding:6px 10px;border-radius:99px;background:#ffffff10;color:var(--mut);white-space:nowrap}.pl .chip.r{background:var(--redd);color:var(--red)}.pl .chip.g{background:var(--goldd);color:var(--gold)}.pl .chip.gr{background:var(--grnd);color:var(--grn)}
+.pl .b2{border:1px solid var(--line);background:#ffffff08;border-radius:12px;padding:8px 12px;font-size:13px;font-weight:600;min-height:38px;white-space:nowrap}.pl .b2:hover{border-color:var(--gold);color:var(--gold)}
+.pl .b2.p{background:var(--gold);border-color:var(--gold);color:#051712}.pl .b2.p:hover{color:#051712;filter:brightness(1.07)}
+.pl .bx{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px 18px;margin-bottom:16px}
+.pl .ev{display:grid;grid-template-columns:54px 1fr;gap:12px;padding:10px 0;border-top:1px solid var(--line)}.pl .ev:first-child{border-top:0}
+.pl .day{text-align:center;background:#ffffff0c;border-radius:12px;padding:6px 0}.pl .day b{display:block;font:700 20px/1 var(--h)}.pl .day span{font-size:10.5px;color:var(--mut);text-transform:uppercase;letter-spacing:.08em}
+.pl .ev.hot .day{background:var(--goldd)}.pl .ev.hot .day b{color:var(--gold)}.pl .ev .t{font-weight:700}.pl .ev .s{color:var(--mut);font-size:13px}
+.pl .wt{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-top:1px solid var(--line);font-size:14px;width:100%;text-align:left}.pl .wt:first-child{border-top:0}.pl .wt span{color:#7d8d89;font-size:13px;white-space:nowrap}.pl .wt:hover b{color:var(--gold)}
+.pl .board{display:grid;grid-template-columns:repeat(6,minmax(170px,1fr));gap:12px;overflow-x:auto;padding-bottom:8px}
+.pl .col{background:#ffffff05;border:1px solid var(--line);border-radius:18px;padding:12px;min-height:380px}.pl .col.win{border-style:dashed;border-color:#efb94a66}
+.pl .col h3{margin:2px 4px 12px;font:600 12px/1 var(--b);letter-spacing:.12em;text-transform:uppercase;color:var(--mut);display:flex;justify-content:space-between}.pl .col h3 b{color:var(--ink)}
+.pl .crd{display:block;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-left:3px solid #6f807b;border-radius:14px;padding:12px;margin-bottom:9px;transition:transform .15s,border-color .15s}
+.pl .crd:hover{transform:translateY(-2px);border-color:#ffffff33}.pl .crd.s-talking{border-left-color:var(--gold)}.pl .crd.s-meeting,.pl .crd.s-audit,.pl .crd.s-signed{border-left-color:var(--grn)}
+.pl .crd .n{font-weight:700;font-size:14.5px}.pl .crd .o{color:#7d8d89;font-size:12.5px;margin:2px 0 8px}.pl .crd .f{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px}
+.pl .crd .d{font-size:12px;color:var(--mut);white-space:nowrap}.pl .crd .d.stale{color:var(--red)}
+.pl .none{border:1px dashed #ffffff22;border-radius:14px;padding:22px 12px;text-align:center;color:#6f807b;font-size:13px}
+.pl .closed{margin-top:14px;color:#7d8d89;font-size:13.5px;line-height:1.9}.pl .closed button{color:var(--mut);text-decoration:underline dotted;margin-right:10px}.pl .closed button:hover{color:var(--gold)}
+.pl .cold{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px;margin-bottom:18px}
+.pl .cb{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px}.pl .cb .w{font-size:12px;color:#7d8d89}.pl .cb .t{font-weight:700;margin:2px 0 12px}
+.pl .cb .rw{display:flex;align-items:baseline;gap:8px}.pl .cb .rw b{font:700 30px/1 var(--h)}.pl .cb .rw span{color:var(--mut);font-size:13px}
+.pl .mt{height:6px;background:#ffffff12;border-radius:99px;margin:12px 0 10px;overflow:hidden}.pl .mt i{display:block;height:100%;background:var(--gold);border-radius:99px}
+.pl .plan{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
+.pl .pc{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px 20px}.pl .pc .k{color:var(--gold);font:600 11px var(--b);letter-spacing:.14em;text-transform:uppercase}.pl .pc h4{margin:8px 0;font:700 21px/1.15 var(--h);font-stretch:85%}.pl .pc p{margin:0;color:#dfe7e4;font-size:14.5px}
+.pl .pages{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
+.pl .pg{display:block;text-align:left;background:#ffffff06;border:1px solid var(--line);border-radius:14px;padding:12px 14px;font-weight:600;font-size:14px;color:var(--ink);text-decoration:none}.pl .pg:hover{border-color:var(--gold)}.pl .pg span{display:block;color:#7d8d89;font-weight:500;font-size:12.5px}
+.pl .sync2{color:var(--mut);font-size:13px;margin:18px 0 0}.pl .sync2.ok{color:#7fc8a0}.pl .sync2.err{color:#ff9a8a}
+body.pipe .hero{height:clamp(130px,17vh,170px);margin-bottom:18px}body.pipe .htx h1{font-size:clamp(28px,2.8vw,40px)}
+#plScrim{position:fixed;inset:0;background:#000a;z-index:30;opacity:0;pointer-events:none;transition:opacity .2s}#plScrim.on{opacity:1;pointer-events:auto}
+#plDr{position:fixed;top:0;right:0;bottom:0;width:min(540px,100%);background:#071d17;border-left:1px solid var(--line);z-index:31;transform:translateX(100%);transition:transform .25s ease;overflow-y:auto;padding:26px 28px 120px}
+#plDr.on{transform:none}#plDr .x{position:absolute;top:18px;right:18px;border:1px solid var(--line);border-radius:99px;width:38px;height:38px}#plDr .x:hover{border-color:var(--gold)}
+#plDr .k{color:var(--gold);font:600 11px var(--b);letter-spacing:.14em;text-transform:uppercase}#plDr h2{font-size:32px;margin:10px 0 4px}#plDr .o{color:var(--mut)}
+#plDr .nb{background:var(--goldd);border:1px solid #efb94a59;border-radius:16px;padding:14px 16px;margin:18px 0}#plDr .nb.idle{background:#ffffff08;border-color:var(--line)}
+#plDr .nb .l{color:var(--gold);font:600 11px var(--b);letter-spacing:.14em;text-transform:uppercase}#plDr .nb.idle .l{color:var(--mut)}#plDr .nb .tx{font-weight:600;margin:4px 0 12px}
+#plDr .fs{display:grid;grid-template-columns:1fr 1fr;gap:10px 18px;font-size:13.5px;margin:16px 0}#plDr .fs span{display:block;color:#7d8d89;font-size:11px;letter-spacing:.1em;text-transform:uppercase}
+#plDr .row3{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}
+#plDr select,#plDr input{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:9px 12px;color:var(--ink);font:inherit;font-size:14px;min-height:40px;outline:0}#plDr select:focus,#plDr input:focus{border-color:var(--gold)}
+#plDr .grow{flex:1;min-width:160px}
+#plDr .tl{margin-top:18px;border-left:2px solid var(--line);padding-left:18px}#plDr .tli{position:relative;padding:0 0 15px}
+#plDr .tli:before{content:"";position:absolute;left:-24px;top:5px;width:10px;height:10px;border-radius:50%;background:#6f807b}#plDr .tli.me:before{background:var(--gold)}#plDr .tli.them:before{background:var(--grn)}
+#plDr .tli .d{font-size:12px;color:#7d8d89}#plDr .tli .w{font:600 10.5px var(--b);letter-spacing:.1em;text-transform:uppercase;margin-right:6px;color:#7d8d89}#plDr .tli.me .w{color:var(--gold)}#plDr .tli.them .w{color:var(--grn)}
+#plDr .lab{color:var(--mut);font:600 11px var(--b);letter-spacing:.12em;text-transform:uppercase;margin:20px 0 6px}
+@media(max-width:900px){.pl .g2{grid-template-columns:minmax(0,1fr)}.pl .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.pl .find{display:none}.pl .task{grid-template-columns:38px minmax(0,1fr)}.pl .task .acts{grid-column:1/-1;justify-content:flex-end}}
 </style></head><body>
 <section id="home" class="home" hidden>
 <div class="room" id="r0"></div><div class="room" id="r1"></div><div class="shade"></div>
@@ -350,6 +412,89 @@ function loadNote(path){$('#view').innerHTML='<p class="sub">Reading the vault�
     $('#view').innerHTML=d.missing?`<h1>${esc(P.title)}</h1><p class="sub">There’s no ${esc(d.missing)} in the vault yet. Fix the path in the luckyOS home note.</p>`:
     `<div class="mapbar"><span class="sub">${esc(path)} · live from the vault${d.updated?' · changed '+esc(d.updated.replace('T',' ')):''}</span><button class="pill wide-btn" data-note="${esc(path)}">Open in Obsidian</button></div><div class="mdv">${md(d.md)}</div>`;deckify();drawMermaid();steppers()}).catch(e=>toast('Didn’t load',e.message))}
 
+/* Pipeline panel (Opens = pipeline:<note>): a CRM drawn from the note's tables, every change written back through the save queue */
+let PD=null,plPath='',plTab='today',plQ='',plOpen=null;
+const PCOLS=[['todo','To contact'],['sent','Sent, waiting'],['talking','Talking'],['meeting','Meeting'],['audit','Audit'],['signed','Signed']];
+const pIni=n=>n.split(/\s+/).filter(Boolean).map(w=>w[0]).slice(0,2).join('').toUpperCase(),isD=s=>/^\d{4}-\d{2}-\d{2}$/.test(s||'');
+const pDays=s=>Math.round((parse(s)-parse(PD.today))/864e5),pAgo=s=>{if(!s)return 'never';const n=-pDays(s);return n<=0?'today':n==1?'yesterday':n+' days ago'};
+function loadPipe(path){plPath=path;$('#view').innerHTML='<p class="sub">Reading the vault…</p>';
+  api('/api/pipeline?path='+encodeURIComponent(path)).then(d=>{if(!P||!P.opens.startsWith('pipeline:'))return;PD=d;drawPipe()}).catch(e=>toast('Didn’t load',e.message))}
+function pChip(l){if(!l.due)return '';if(!isD(l.due))return `<span class="chip">${esc(l.due)}</span>`;const n=pDays(l.due);
+  return n<0?`<span class="chip r">${-n} day${n==-1?'':'s'} late</span>`:n==0?'<span class="chip g">Today</span>':n==1?'<span class="chip">Tomorrow</span>':`<span class="chip">${esc(short(l.due))}</span>`}
+const pLive=()=>PD.leads.filter(l=>l.stage!='closed'),pHit=l=>!plQ||(l.name+' '+l.org).toLowerCase().includes(plQ);
+function drawPipe(){if(!PD)return;const v=$('#view');
+  if(PD.missing){v.innerHTML=`<h1>${esc(P.title)}</h1><p class="sub">${esc(PD.missing)}. Fix the path in the luckyOS home note.</p>`;return}
+  const L=pLive(),c=s=>L.filter(l=>l.stage==s).length,todo=L.filter(l=>l.next&&isD(l.due)&&pDays(l.due)<=0).length;
+  const cold=PD.cold.reduce((a,r)=>a+(+r.sent||0),0);
+  const f=document.activeElement&&document.activeElement.classList.contains('find');
+  v.innerHTML=`<div class="pl">
+  <div class="kpis"><div class="kpi"><b>${L.length}</b><span>leads in play</span></div><div class="kpi"><b>${c('talking')}</b><span>talking</span></div><div class="kpi"><b>${c('meeting')+c('audit')}</b><span>meetings · audits</span></div><div class="kpi goal"><b>${c('signed')}</b><span>contracts · goal 1 by January</span></div></div>
+  <div class="ptabs"><div class="pt" role="tablist">${[['today','Today',todo],['pipe','Pipeline',L.length],['cold','Cold mail',cold],['plan','Plan','']].map(([k,t,n])=>`<button role="tab" data-pa="tab" data-k="${k}" aria-selected="${plTab==k}">${t}${n!==''?` <span class="n">${n}</span>`:''}</button>`).join('')}</div>
+  <input class="find" placeholder="Find a lead…" value="${esc(plQ)}" aria-label="Find a lead"></div>
+  <section>${plTab=='today'?pToday():plTab=='pipe'?pBoard():plTab=='cold'?pCold():pPlan()}</section>
+  <p class="sync2" id="psync"></p>
+  <div class="mapbar" style="margin-top:6px"><span class="sub">${esc(PD.path)} · the vault is the database</span><button class="pill wide-btn" data-note="${esc(PD.path)}">Open in Obsidian</button></div></div>`;
+  if(f){const i=v.querySelector('.find');i.focus();i.setSelectionRange(i.value.length,i.value.length)}
+  pSync();if(plOpen)pDrawer(plOpen,1)}
+function pTask(l){const late=isD(l.due)&&pDays(l.due)<0,now=isD(l.due)&&pDays(l.due)==0;
+  return `<div class="task ${late?'over':now?'now':''}" data-pa="lead" data-id="${esc(l.id)}"><div class="av ${late?'r':now?'g':['meeting','audit'].includes(l.stage)?'gr':''}">${esc(pIni(l.name))}</div>
+  <div><div><span class="who">${esc(l.name)}</span><span class="org">${esc(l.org)}</span></div><div class="what">${esc(l.next)}</div></div>
+  <div class="acts">${pChip(l)}<button class="b2" data-pa="snooze" data-id="${esc(l.id)}" title="Move it 2 days">+2 days</button><button class="b2 p" data-pa="done" data-id="${esc(l.id)}">✓ Done</button></div></div>`}
+function pToday(){const L=pLive().filter(pHit),t=L.filter(l=>l.next);
+  const now=t.filter(l=>isD(l.due)&&pDays(l.due)==0),late=t.filter(l=>isD(l.due)&&pDays(l.due)<0).sort((a,b)=>a.due<b.due?-1:1),
+    week=t.filter(l=>isD(l.due)&&pDays(l.due)>0&&pDays(l.due)<=7),later=t.filter(l=>!isD(l.due)||pDays(l.due)>7);
+  const g=(h,sub,a)=>a.length?`<div class="grp"><div class="sh2">${h} <i>${a.length}${sub?' · '+sub:''}</i></div>${a.map(pTask).join('')}</div>`:'';
+  const wait=L.filter(l=>!l.next&&l.stage!='todo').sort((a,b)=>(a.last||'')<(b.last||'')?1:-1);
+  const ev=PD.events.filter(e=>isD(e.date)&&pDays(e.date)>=0).sort((a,b)=>a.date<b.date?-1:1);const lc=PD.cold[PD.cold.length-1];
+  return `<div class="g2"><div>${g('Today','',now)}${g('Late','clear these first',late)}${g('This week','',week)}${g('When it fits','',later)}
+    ${!t.length?'<div class="none">Nothing on your plate. Go find the next lead.</div>':''}</div>
+  <aside>${ev.length?`<div class="sh2">Coming up</div><div class="bx">${ev.map((e,i)=>`<div class="ev ${i==0?'hot':''}"><div class="day"><b>${parse(e.date).getDate()}</b><span>${parse(e.date).toLocaleDateString('en-GB',{weekday:'short'})}</span></div><div><div class="t">${esc(e.what)}</div><div class="s">${esc(e.detail||'')}</div></div></div>`).join('')}</div>`:''}
+  ${wait.length?`<div class="sh2">Waiting on them <i>${wait.length}</i></div><div class="bx">${wait.map(l=>`<button class="wt" data-pa="lead" data-id="${esc(l.id)}"><div><b>${esc(l.name)}</b> <span>· ${esc(l.org)}</span></div><span>${l.last?-pDays(l.last)+' days':'—'}</span></button>`).join('')}</div>`:''}
+  ${lc?`<div class="sh2">Cold mail · ${esc(lc.batch)}</div><div class="bx"><div style="display:flex;justify-content:space-between;color:var(--mut);font-size:14px"><span><b style="color:#fff;font-size:20px">${esc(lc.sent)}</b> sent</span><span><b style="color:#fff;font-size:20px">${esc(lc.replies)}</b> replies</span><span>${esc(lc.when)}</span></div><div class="mt"><i style="width:${Math.min(100,Math.round(100*(+lc.replies||0)/Math.max(1,+lc.sent||0)))}%"></i></div><div style="font-size:13px;color:#dfe7e4">${esc(lc['what came of it']||'')}</div></div>`:''}</aside></div>`}
+function pBoard(){const L=pLive().filter(pHit),cl=PD.leads.filter(l=>l.stage=='closed'&&pHit(l));
+  return `<div class="board">${PCOLS.map(([k,n])=>{const cs=L.filter(l=>l.stage==k).sort((a,b)=>(b.last||'')<(a.last||'')?-1:1);
+    return `<div class="col ${k=='signed'?'win':''}"><h3>${n}<b>${cs.length}</b></h3>${cs.map(l=>`<button class="crd s-${l.stage}" data-pa="lead" data-id="${esc(l.id)}"><div class="n">${esc(l.name)}</div><div class="o">${esc(l.org)}</div><div class="f"><span class="d ${l.last&&-pDays(l.last)>=14&&k!='todo'?'stale':''}">${pAgo(l.last)}</span>${l.next?pChip(l):''}</div></button>`).join('')||
+    `<div class="none">${k=='signed'?'The first contract lands here.':'Empty'}</div>`}</div>`}).join('')}</div>
+  ${cl.length?`<div class="closed"><b>Closed, a no counts too (${cl.length}):</b> ${cl.map(l=>`<button data-pa="lead" data-id="${esc(l.id)}">${esc(l.name)}</button>`).join('')}</div>`:''}`}
+function pCold(){const t=PD.cold.reduce((a,r)=>[a[0]+(+r.sent||0),a[1]+(+r.replies||0)],[0,0]);
+  return `<div class="sh2">${t[0]} first mails · ${t[1]} replies</div><div class="cold">${PD.cold.map(r=>`<div class="cb"><div class="w">${esc(r.when)}</div><div class="t">${esc(r.batch)}</div>
+  <div class="rw"><b>${esc(r.sent)}</b><span>sent</span><b style="font-size:22px;margin-left:10px">${esc(r.replies)}</b><span>replies</span></div><div class="mt"><i style="width:${Math.min(100,Math.round(100*(+r.replies||0)/Math.max(1,+r.sent||0)))}%"></i></div><div style="font-size:13px;color:#dfe7e4">${esc(r['what came of it']||'')}</div></div>`).join('')}</div>`}
+function pPage(p){const o=(p.opens||'').trim();
+  if(/^https?:\/\//.test(o))return `<a class="pg" href="${esc(o)}" target="_blank" rel="noopener noreferrer">${esc(p.page)}<span>${esc(p.what)}</span></a>`;
+  if(/\.html$/i.test(o))return `<a class="pg" href="/page?path=${encodeURIComponent(o)}&full=1">${esc(p.page)}<span>${esc(p.what)}</span></a>`;
+  return `<button class="pg" data-note="${esc(o)}">${esc(p.page)}<span>${esc(p.what)} · Obsidian</span></button>`}
+function pPlan(){return `<div class="plan">${PD.plan.map(c=>`<div class="pc"><div class="k">${esc(c.card)}</div><h4>${esc(c.title)}</h4><p>${esc(c.text)}</p></div>`).join('')}</div>
+  ${PD.pages.length?`<div class="sh2" style="margin-top:26px">Pages</div><div class="pages">${PD.pages.map(pPage).join('')}</div>`:''}`}
+function pDrawer(id,keep){const l=PD.leads.find(x=>x.id==id);if(!l)return pClose();plOpen=id;let d=$('#plDr');
+  if(!d){document.body.insertAdjacentHTML('beforeend','<div id="plScrim"></div><aside id="plDr" class="pl" aria-label="Lead"></aside>');d=$('#plDr')}
+  const log=PD.log.filter(r=>r.lead==id).slice().reverse(),st=(PCOLS.find(c=>c[0]==l.stage)||[0,'Closed'])[1],sc=d.scrollTop;
+  d.innerHTML=`<button class="x" data-pa="close" aria-label="Close">✕</button><div class="k">${esc(st)}</div><h2>${esc(l.name)}</h2><div class="o">${esc(l.org)}</div>
+  ${l.next?`<div class="nb"><div class="l">Next</div><div class="tx">${esc(l.next)}</div><div class="acts">${pChip(l)}<button class="b2 p" data-pa="done" data-id="${esc(id)}">✓ Done</button><button class="b2" data-pa="snooze" data-id="${esc(id)}">+2 days</button></div></div>`
+   :`<div class="nb idle"><div class="l">Waiting on them</div><div class="tx">Last contact ${pAgo(l.last)}. Nothing for me to do.</div></div>`}
+  <div class="fs"><div><span>Contact</span>${esc(l.contact)}</div><div><span>Channel</span>${esc(l.channel)}</div></div>
+  <div class="row3"><select data-pa="stage" data-id="${esc(id)}" aria-label="Stage">${[...PCOLS,['closed','Closed']].map(([k,n])=>`<option value="${k}" ${k==l.stage?'selected':''}>${n}</option>`).join('')}</select>${l.note?`<button class="b2" data-note="${esc(l.note)}">Open note</button>`:''}</div>
+  <div class="lab">Next step</div><form class="row3" data-pf="next" data-id="${esc(id)}"><input class="grow" name="next" value="${esc(l.next)}" placeholder="What I do next (empty = waiting on them)"><input name="due" value="${esc(l.due)}" placeholder="2026-12-18 or words" style="width:150px"><button class="b2">Save</button></form>
+  <div class="lab">Log it</div><form class="row3" data-pf="log" data-id="${esc(id)}"><select name="who" aria-label="Who"><option value="them">They replied</option><option value="me">I sent</option><option value="note">Note</option></select><input class="grow" name="what" placeholder="What happened, one line" required><button class="b2 p">Add</button></form>
+  <div class="tl">${log.map(r=>`<div class="tli ${esc(r.who)}"><div class="d">${esc(dm(r.date))}</div><div><span class="w">${r.who=='me'?'Me':r.who=='them'?'Them':'Note'}</span>${esc(r.what)}</div></div>`).join('')||'<div class="tli"><div>No contact yet.</div></div>'}</div>`;
+  if(keep)d.scrollTop=sc;d.classList.add('on');$('#plScrim').classList.add('on')}
+function pClose(){plOpen=null;const d=$('#plDr');if(d){d.classList.remove('on');$('#plScrim').classList.remove('on')}}
+function pSend(ops,msg){const path=plPath;busy=busy.then(()=>api('/api/pipeline',{path,ops})).then(d=>{if(plPath!=path)return;PD=d;drawPipe();if(msg)toast(msg,'Saved · goes into the vault within a minute')}).catch(e=>{toast('Didn’t save',e.message);loadPipe(path)});return busy}
+function pSync(){const e=$('#psync');if(!e||!PD)return;const s=PD.sync,l=s.last,bad=l&&l.error&&l.error!=='git off';e.className='sync2';
+  e.textContent=s.pending?(bad?'Saved on this Mac, retrying the vault ('+l.error.split('\n')[0].slice(0,80)+')':'Saved · goes into the vault within a minute'):bad?'Last sync failed.':l?'In the vault ✓':'Everything is in the vault.';if(bad)e.className='sync2 err';else if(!s.pending&&l)e.className='sync2 ok'}
+document.addEventListener('click',e=>{if(!PD||!P||!P.opens.startsWith('pipeline:'))return;if(e.target.id=='plScrim')return pClose();
+  const b=e.target.closest('[data-pa]');if(!b||b.tagName=='SELECT')return;const a=b.dataset.pa,id=b.dataset.id,l=PD.leads.find(x=>x.id==id);
+  if(a=='tab'){plTab=b.dataset.k;return drawPipe()}if(a=='close')return pClose();
+  if(a=='done'&&l){e.stopPropagation();const t=b.closest('.task');if(t)t.classList.add('gone');return pSend([{kind:'log',lead:id,date:PD.today,who:'me',what:'Done: '+l.next},{kind:'next',lead:id,next:'',due:''}],'Done: '+l.name)}
+  if(a=='snooze'&&l){e.stopPropagation();return pSend([{kind:'next',lead:id,next:l.next,due:addDays(isD(l.due)&&l.due>PD.today?l.due:PD.today,2)}],l.name+' moved 2 days')}
+  if(a=='lead'&&!e.target.closest('button:not([data-pa=lead])'))return pDrawer(id)});
+document.addEventListener('change',e=>{const s=e.target.closest('select[data-pa=stage]');if(s&&PD)pSend([{kind:'stage',lead:s.dataset.id,stage:s.value}],'Moved to '+s.options[s.selectedIndex].text)});
+document.addEventListener('submit',e=>{const f=e.target.closest('form[data-pf]');if(!f||!PD)return;e.preventDefault();const id=f.dataset.id,fd=new FormData(f);
+  if(f.dataset.pf=='next')return pSend([{kind:'next',lead:id,next:fd.get('next')||'',due:fd.get('due')||''}],'Next step saved');
+  const what=(fd.get('what')||'').trim();if(what)pSend([{kind:'log',lead:id,date:PD.today,who:fd.get('who'),what}],'Logged')});
+document.addEventListener('input',e=>{if(e.target.classList.contains('find')&&e.target.closest('.pl')){plQ=e.target.value.trim().toLowerCase();drawPipe()}});
+addEventListener('keydown',e=>{if(e.key=='Escape'&&plOpen){e.stopImmediatePropagation();pClose()}},true);
+setInterval(()=>{if(PD&&P&&P.opens.startsWith('pipeline:')&&PD.sync.pending)api('/api/pipeline?path='+encodeURIComponent(plPath)).then(d=>{PD.sync=d.sync;pSync()}).catch(()=>{})},20000);
+
 /* Home: one painted panel per part of life, all chosen in the vault */
 const art=p=>p&&p.picture?'/art/'+encodeURIComponent(p.picture):'';
 function live(p){if(!S||p.opens!='checklist')return '';const it=S.groups.flatMap(g=>g.items);return `<span class="lv">${it.filter(i=>i.done).length}/${it.length} today${S.season.score!=null?' · season '+S.season.score+'%':''}</span>`}
@@ -368,12 +513,12 @@ function drawHome(){if(!H)return;if(built!==JSON.stringify(H.panels))buildHome()
 function go(id,sub){location.hash=id?id+(sub?'/'+sub:''):'home'}
 function route(){if(!H)return;const[id,sub]=decodeURIComponent(location.hash.slice(1)).split('/');P=H.panels.find(p=>p.id==id)||null;
   $('#home').hidden=!!P;$('#panel').hidden=!P;document.body.classList.toggle('athome',!P);document.body.classList.toggle('nopic',!!P);
-  if(!P){const i=H.panels.findIndex(p=>p.id==sessionStorage.lastPanel);if(i>=0)hi=i;drawHome();document.title='luckyOS';return}
+  if(!P){pClose();const i=H.panels.findIndex(p=>p.id==sessionStorage.lastPanel);if(i>=0)hi=i;drawHome();document.title='luckyOS';return}
   sessionStorage.lastPanel=P.id;hi=H.panels.indexOf(P);document.title=P.title+' · luckyOS';
   $('#pic').src=art(P);$('#pic').style.objectPosition=P.focus||'50% 50%';$('#pic').hidden=!P.picture;$('#capT').textContent=P.art||'';$('#capA').textContent=P.artist||'';$('#ptitle').textContent=P.title;
   $('#hpic').src=art(P);$('#hpic').style.objectPosition=P.focus||'50% 35%';$('#hero').classList.toggle('noart',!P.picture);$('#hk').textContent=P.title;$('#ht').textContent=P.line||P.title;$('#hc').textContent=P.art?P.art+(P.artist?' · '+P.artist:''):'';
-  const ck=P.opens=='checklist';$('#tabs').hidden=!ck;$('#sync').hidden=!ck;document.body.classList.toggle('wide',!ck);
-  if(ck){tab=TABS.some(t=>t[0]==sub)?sub:'today';S?render():load()}else{$('#tabs').innerHTML='';/\.html$/i.test(P.opens)?loadPage(P.opens):loadNote(P.opens)}scrollTo({top:0})}
+  const ck=P.opens=='checklist';document.body.classList.toggle('pipe',P.opens.startsWith('pipeline:'));$('#tabs').hidden=!ck;$('#sync').hidden=!ck;document.body.classList.toggle('wide',!ck);
+  if(typeof pClose=='function'&&!P.opens.startsWith('pipeline:'))pClose();if(ck){tab=TABS.some(t=>t[0]==sub)?sub:'today';S?render():load()}else{$('#tabs').innerHTML='';P.opens.startsWith('pipeline:')?loadPipe(P.opens.slice(9).trim()):/\.html$/i.test(P.opens)?loadPage(P.opens):loadNote(P.opens)}scrollTo({top:0})}
 addEventListener('hashchange',()=>route()); // looked up on each change: later code wraps route (the dock)
 let drag=0;
 document.addEventListener('click',e=>{const z=document.getElementById('zoom');if(z){z.remove();return}const m=e.target.closest('.mdv pre.mermaid');if(!m||!m.querySelector('svg'))return;const d=document.createElement('div');d.id='zoom';d.title='Click or Esc to close';d.append(m.querySelector('svg').cloneNode(true));document.body.append(d)});

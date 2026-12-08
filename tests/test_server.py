@@ -39,6 +39,22 @@ class TestServer(unittest.TestCase):
         s, b = self.req("/api/sync", {}); self.assertEqual(s, 200)
         self.assertIn("✓ Alpha", (self.vault / f"{V.DAILY}/{t}.md").read_text())
 
+    def test_pipeline_read_change_flush(self):
+        from tests.test_pipeline import NOTE as PN
+        (self.vault / "Pipe.md").write_text(PN)
+        s, b = self.req("/api/pipeline?path=Pipe.md"); self.assertEqual(s, 200, b); d = json.loads(b)
+        self.assertEqual([l["id"] for l in d["leads"]], ["acme", "bolt"])
+        ops = [{"kind": "log", "lead": "acme", "date": "2026-12-08", "who": "me", "what": "Sent the offer"},
+               {"kind": "next", "lead": "acme", "next": "", "due": ""}]
+        s, b = self.req("/api/pipeline", {"path": "Pipe.md", "ops": ops}); self.assertEqual(s, 200, b)
+        self.assertEqual(json.loads(b)["leads"][0]["next"], "")   # seen before it's written
+        s, b = self.req("/api/pipeline", {"path": "Pipe.md", "ops": [{"kind": "stage", "lead": "gone", "stage": "sent"}]}); self.assertEqual(s, 409, b)
+        s, b = self.req("/api/pipeline", {"path": "Pipe.md", "ops": [{"kind": "stage", "lead": "acme", "stage": "won"}]}); self.assertEqual(s, 400, b)
+        s, _ = self.req("/api/pipeline", {"path": "Pipe.md", "ops": ops}, headers={"Origin": "http://evil.example"}); self.assertEqual(s, 403)
+        self.req("/api/sync", {})
+        t = (self.vault / "Pipe.md").read_text()
+        self.assertIn("| 2026-12-08 | acme | me | Sent the offer |", t); self.assertIn("| acme | Ana | Acme | talking |  |  |", t)
+
     def test_home_note_and_art(self):
         (self.vault / "Map.md").write_text("---\ntype: knowledge\n---\n\n# Map\n\nSee [[AGENTS]].\n")
         home = self.vault / "luckyOS/home.md"
