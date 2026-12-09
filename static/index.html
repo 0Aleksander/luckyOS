@@ -195,7 +195,7 @@ body.docked .cov{top:46%}
 .pl .pages{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
 .pl .pg{display:block;text-align:left;background:#ffffff06;border:1px solid var(--line);border-radius:14px;padding:12px 14px;font-weight:600;font-size:14px;color:var(--ink);text-decoration:none}.pl .pg:hover{border-color:var(--gold)}.pl .pg span{display:block;color:#7d8d89;font-weight:500;font-size:12.5px}
 .pl .sync2{color:var(--mut);font-size:13px;margin:18px 0 0}.pl .sync2.ok{color:#7fc8a0}.pl .sync2.err{color:#ff9a8a}
-body.pipe .hero{height:clamp(130px,17vh,170px);margin-bottom:18px}body.pipe .htx h1{font-size:clamp(28px,2.8vw,40px)}
+body.pipe .hero,body.pg .hero{height:clamp(130px,17vh,170px);margin-bottom:18px}body.pg .dock{backdrop-filter:none;-webkit-backdrop-filter:none;background:#0a211b}body.pg .vpage{height:calc(100vh - 290px);min-height:420px}body.pipe .htx h1,body.pg .htx h1{font-size:clamp(28px,2.8vw,40px)}
 .dtabs{display:flex;gap:6px;margin:-6px 0 20px;flex-wrap:wrap}.dtabs button{border:1px solid var(--line);background:var(--card);border-radius:99px;padding:9px 20px;font:600 15px var(--b);color:var(--mut);min-height:42px;transition:background .15s,color .15s}
 .dtabs button:hover{color:var(--ink);border-color:#ffffff40}.dtabs button[aria-selected=true]{background:var(--cream);color:#051712;border-color:var(--cream)}
 #plScrim{position:fixed;inset:0;background:#000a;z-index:30;opacity:0;pointer-events:none;transition:opacity .2s}#plScrim.on{opacity:1;pointer-events:auto}
@@ -409,7 +409,7 @@ function steppers(){document.querySelectorAll('#view .stepper').forEach(el=>fetc
   show()}).catch(e=>toast('Steps didn’t load',e.message)))}
 /* A vault HTML page (a deck or control center): its own tabs and scripts, sandboxed, read fresh from the vault each time */
 function loadPage(path){const u='/page?path='+encodeURIComponent(path);
-  $('#view').innerHTML=`<div class="mapbar"><span class="sub">${esc(path)} · live from the vault</span><a class="pill wide-btn" href="${u}&full=1">Open full page</a></div><iframe class="vpage" src="${u}" title="${esc(P.title)}" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"></iframe>`}
+  $('#view').innerHTML=`<div class="mapbar"><span class="sub">${esc(path)} · live from the vault</span><a class="pill wide-btn" href="${u}&full=1&back=${encodeURIComponent(location.hash.slice(1))}">Open full page</a></div><iframe class="vpage" src="${u}" title="${esc(P.title)}" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"></iframe>`}
 function loadNote(path){$('#view').innerHTML='<p class="sub">Reading the vault…</p>';
   fetch('/api/note?path='+encodeURIComponent(path)).then(r=>r.json()).then(d=>{if(!P||P.opens!=path)return;
     $('#view').innerHTML=d.missing?`<h1>${esc(P.title)}</h1><p class="sub">There’s no ${esc(d.missing)} in the vault yet. Fix the path in the luckyOS home note.</p>`:
@@ -522,7 +522,7 @@ function route(){if(!H)return;const seg=decodeURIComponent(location.hash.slice(1
   sessionStorage.lastPanel=P.id;{const i=H.panels.findIndex(p=>p.id==P.id);if(i>=0)hi=i}document.title=P.title+' · luckyOS';
   $('#pic').src=art(P);$('#pic').style.objectPosition=P.focus||'50% 50%';$('#pic').hidden=!P.picture;$('#capT').textContent=P.art||'';$('#capA').textContent=P.artist||'';$('#ptitle').textContent=P.title;
   $('#hpic').src=art(P);$('#hpic').style.objectPosition=P.focus||'50% 35%';$('#hero').classList.toggle('noart',!P.picture);$('#hk').textContent=P.title;$('#ht').textContent=P.line||P.title;$('#hc').textContent=P.art?P.art+(P.artist?' · '+P.artist:''):'';
-  const ck=P.opens=='checklist';document.body.classList.toggle('pipe',P.opens.startsWith('pipeline:'));$('#tabs').hidden=!ck;$('#sync').hidden=!ck;document.body.classList.toggle('wide',!ck);
+  const ck=P.opens=='checklist';document.body.classList.toggle('pipe',P.opens.startsWith('pipeline:'));document.body.classList.toggle('pg',/\.html$/i.test(P.opens));$('#tabs').hidden=!ck;$('#sync').hidden=!ck;document.body.classList.toggle('wide',!ck);
   if(typeof pClose=='function'&&!P.opens.startsWith('pipeline:'))pClose();if(ck){tab=TABS.some(t=>t[0]==sub)?sub:'today';S?render():load()}else{$('#tabs').innerHTML='';P.opens.startsWith('pipeline:')?loadPipe(P.opens.slice(9).trim()):/\.html$/i.test(P.opens)?loadPage(P.opens):loadNote(P.opens)}scrollTo({top:0})}
 document.addEventListener('click',e=>{const b=e.target.closest('#dtabs button');if(b&&P)go(P.id+'/'+b.dataset.dt)});
 addEventListener('hashchange',()=>route()); // looked up on each change: later code wraps route (the dock)

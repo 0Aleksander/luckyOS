@@ -140,7 +140,8 @@ def note_path(rel: str):
 
 BACK_BAR = (b'<a href="/#home" target="_self" style="position:fixed;top:14px;left:14px;z-index:999;'
             b'font:600 14px system-ui,sans-serif;color:#051712;background:#EFB94A;border-radius:99px;'
-            b'padding:8px 16px;text-decoration:none;box-shadow:0 4px 14px rgba(0,0,0,.4)">&larr; luckyOS</a>')
+            b'padding:8px 16px;text-decoration:none;box-shadow:0 4px 14px rgba(0,0,0,.4)" id="lkback">&larr; Back to luckyOS</a>'
+            b'<script>addEventListener("keydown",e=>{if(e.key=="Escape")location.href=document.getElementById("lkback").href})</script>')
 
 
 def page_path(rel: str):
@@ -358,9 +359,12 @@ class Handler(BaseHTTPRequestHandler):
                 if not p:
                     return self._send(404, {"error": "not found"})
                 body = p.read_bytes()
-                if q.get("full", [""])[0] == "1":   # opened on its own: a way back to luckyOS home
-                    body, n = re.subn(rb"(<body[^>]*>)", lambda m: m.group(1) + BACK_BAR, body, count=1, flags=re.I)
-                    body = body if n else BACK_BAR + body
+                if q.get("full", [""])[0] == "1":   # opened on its own: a way back to where you came from
+                    back = q.get("back", ["home"])[0]
+                    back = back if re.fullmatch(r"[a-z0-9-]+(/[a-z0-9-]+){0,2}", back) else "home"
+                    bar = BACK_BAR.replace(b"/#home", b"/#" + back.encode())
+                    body, n = re.subn(rb"(<body[^>]*>)", lambda m: m.group(1) + bar, body, count=1, flags=re.I)
+                    body = body if n else bar + body
                 return self._send(200, body, TYPES[".html"], {"Content-Security-Policy": VAULT_PAGE_CSP})
             if url.path.startswith("/art/"):
                 p = art_path(unquote(url.path[5:]))
