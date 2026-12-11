@@ -41,7 +41,7 @@ ART_CSP = "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:
 # so it can't call this server's API, read its storage or send anything anywhere (connect-src 'none').
 VAULT_PAGE_CSP = ("sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox; default-src 'none'; "
                   "script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; "
-                  "font-src https://fonts.gstatic.com; img-src data:; connect-src 'none'; form-action 'none'; "
+                  "font-src https://fonts.gstatic.com; img-src data: http://localhost:{port} http://127.0.0.1:{port}; connect-src 'none'; form-action 'none'; "
                   "media-src 'self' http://localhost:{port} http://127.0.0.1:{port}; base-uri 'none'; frame-ancestors 'self'")
 IMAGES = {".jpg", ".jpeg", ".png", ".webp", ".svg"}
 
