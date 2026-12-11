@@ -10,7 +10,9 @@ class TestServer(unittest.TestCase):
         cls.tmp = Path(tempfile.mkdtemp()); cls.vault = cls.tmp / "v"
         (cls.vault / "luckyOS").mkdir(parents=True)
         (cls.vault / "luckyOS/habits.md").write_text(NOTE)
-        os.environ.update(LUCKYOS_VAULT=str(cls.vault), LUCKYOS_NO_GIT="1", LUCKYOS_STATE=str(cls.tmp / "q.json"), LUCKYOS_DELAY="0.1")
+        os.environ.update(LUCKYOS_VAULT=str(cls.vault), LUCKYOS_NO_GIT="1", LUCKYOS_STATE=str(cls.tmp / "q.json"), LUCKYOS_DELAY="0.1", LUCKYOS_MEDIA_DIR=str(cls.tmp / "movies"))
+        (cls.tmp / "movies/ready").mkdir(parents=True); (cls.tmp / "movies/ready/a.mp4").write_bytes(b"0123456789")
+        (cls.tmp / "movies/secret.txt").write_text("no")
         import server; cls.server = server
         cls.httpd = server.make_server(0); cls.port = cls.httpd.server_address[1]
         threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
@@ -83,6 +85,13 @@ class TestServer(unittest.TestCase):
         s, b = self.req("/api/note?path=..%2F..%2Fetc%2Fpasswd"); self.assertIn("missing", json.loads(b))
         self.assertIsNone(self.server.note_path("nope/missing"))
         self.assertEqual(self.server.note_path("Map").name, "Map.md")
+
+    def test_media(self):
+        s, b = self.req("/media/ready/a.mp4"); self.assertEqual((s, b), (200, b"0123456789"))
+        s, b = self.req("/media/ready/a.mp4", headers={"Range": "bytes=2-5"}); self.assertEqual((s, b), (206, b"2345"))
+        s, b = self.req("/media/ready/a.mp4", headers={"Range": "bytes=-3"}); self.assertEqual((s, b), (206, b"789"))
+        for bad in ("/media/secret.txt", "/media/..%2F..%2Fetc%2Fpasswd", "/media/ready/none.mp4", "/media/../q.json"):
+            s, _ = self.req(bad); self.assertEqual(s, 404, bad)
 
     def test_oneoff(self):
         s, b = self.req("/api/oneoff", {"label": "Task one", "done": True}); self.assertEqual(s, 200, b)

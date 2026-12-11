@@ -24,7 +24,7 @@ VAULT = Path(os.environ.get("LUCKYOS_VAULT", Path.home() / "vault")).expanduser(
 PORT = int(os.environ.get("LUCKYOS_PORT", "6767"))
 STATE = Path(os.environ.get("LUCKYOS_STATE", Path.home() / "Library/Application Support/luckyOS/queue.json"))
 DELAY = float(os.environ.get("LUCKYOS_DELAY", "60"))
-TYPES = {".html": "text/html; charset=utf-8", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".png": "image/png", ".svg": "image/svg+xml"}
+TYPES = {".mp4": "video/mp4", ".html": "text/html; charset=utf-8", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".png": "image/png", ".svg": "image/svg+xml"}
 
 STORE = Store(VAULT, STATE, sync=None if os.environ.get("LUCKYOS_NO_GIT") else sync, delay=DELAY)
 
@@ -42,7 +42,7 @@ ART_CSP = "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:
 VAULT_PAGE_CSP = ("sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox; default-src 'none'; "
                   "script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; "
                   "font-src https://fonts.gstatic.com; img-src data:; connect-src 'none'; form-action 'none'; "
-                  "base-uri 'none'; frame-ancestors 'self'")
+                  "media-src 'self' http://localhost:{port} http://127.0.0.1:{port}; base-uri 'none'; frame-ancestors 'self'")
 IMAGES = {".jpg", ".jpeg", ".png", ".webp", ".svg"}
 
 
@@ -107,6 +107,19 @@ def art_path(name: str):
     if (VAULT / ART_DIR).resolve() in p.parents and p.suffix.lower() in IMAGES and p.is_file():
         return p
     return None
+
+
+# Videos (edits to review) stay in the movies folder, never in the vault's git: /media/<path under MEDIA_DIR>.
+MEDIA_DIR = Path(os.environ.get("LUCKYOS_MEDIA_DIR", Path.home() / "Movies")).expanduser().resolve()
+MEDIA = {".mp4", ".jpg", ".jpeg", ".png"}
+
+
+def media_path(rel: str):
+    try:
+        p = (MEDIA_DIR / rel).resolve()
+    except (OSError, RuntimeError):
+        return None
+    return p if MEDIA_DIR in p.parents and p.suffix.lower() in MEDIA and p.is_file() else None
 
 
 def inside(p: Path):
@@ -307,6 +320,23 @@ class Handler(BaseHTTPRequestHandler):
         """Pictures from the vault: an SVG opened on its own can't run code on this origin."""
         self._send(200, p.read_bytes(), TYPES.get(p.suffix.lower(), "application/octet-stream"), {"Content-Security-Policy": ART_CSP})
 
+    def _media(self, p: Path):
+        """A video for review, with byte ranges so the player can seek."""
+        size = p.stat().st_size
+        m = re.fullmatch(r"bytes=(\d*)-(\d*)", self.headers.get("Range") or "")
+        if not m or (m.group(1) == "" and m.group(2) == ""):
+            return self._send(200, p.read_bytes(), TYPES.get(p.suffix.lower(), "image/jpeg"),
+                              {"Accept-Ranges": "bytes", "Content-Security-Policy": ART_CSP})
+        a, b = m.groups()
+        start = int(a) if a else max(size - int(b), 0)
+        end = min(int(b) if a and b else size - 1, size - 1)
+        if start > end:
+            return self._send(416, b"", "text/plain", {"Content-Range": f"bytes */{size}"})
+        with open(p, "rb") as f:
+            f.seek(start); body = f.read(end - start + 1)
+        self._send(206, body, TYPES.get(p.suffix.lower(), "image/jpeg"),
+                   {"Accept-Ranges": "bytes", "Content-Range": f"bytes {start}-{end}/{size}", "Content-Security-Policy": ART_CSP})
+
     def _same_site(self) -> bool:
         """POSTs only from this page: a foreign Origin or a cross-site fetch is refused."""
         origin = self.headers.get("Origin")
@@ -365,7 +395,10 @@ class Handler(BaseHTTPRequestHandler):
                     bar = BACK_BAR.replace(b"/#home", b"/#" + back.encode())
                     body, n = re.subn(rb"(<body[^>]*>)", lambda m: m.group(1) + bar, body, count=1, flags=re.I)
                     body = body if n else bar + body
-                return self._send(200, body, TYPES[".html"], {"Content-Security-Policy": VAULT_PAGE_CSP})
+                return self._send(200, body, TYPES[".html"], {"Content-Security-Policy": VAULT_PAGE_CSP.format(port=self.server.server_address[1])})
+            if url.path.startswith("/media/"):
+                p = media_path(unquote(url.path[7:]))
+                return self._media(p) if p else self._send(404, {"error": "not found"})
             if url.path.startswith("/art/"):
                 p = art_path(unquote(url.path[5:]))
                 return self._art(p) if p else self._send(404, {"error": "not found"})
