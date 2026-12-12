@@ -92,6 +92,27 @@ class Store:
                 pass   # edited away meanwhile: the note wins
         return text
 
+    def _log_ticks(self, ticked) -> list:
+        """One line in that day's daily note per task ticked from the page (once: a rerun writes nothing new)."""
+        out = []
+        by_day = {}
+        for rel, text, d in ticked:
+            by_day.setdefault(d, []).append((rel, text))
+        for d, items in sorted(by_day.items()):
+            p = V.daily_path(self.vault, date.fromisoformat(d))
+            t, nl = read(p) if p.is_file() else (f"# {d}\n", "\n")
+            new = t
+            for rel, text in items:
+                plain = " ".join(text.replace("**", "").split())
+                line = f"- Done: {plain} ([[{Path(rel).stem}]], ticked in luckyOS)"
+                if line not in new:
+                    new = new.rstrip("\n") + "\n" + line + "\n"
+            if new != t:
+                p.parent.mkdir(parents=True, exist_ok=True)
+                atomic_write(p, new, nl)
+            out.append(p)
+        return out
+
     def pending(self) -> int:
         with self.lock:
             return len(self.days) + len(self.oneoffs) + len(self.tasks) + len(self.adds) + len(self.pipes)
@@ -176,6 +197,7 @@ class Store:
                 return self.last or {"pushed": True, "committed": False, "error": None}
             days, oneoffs, tasks, adds, pipes = dict(self.days), dict(self.oneoffs), dict(self.tasks), dict(self.adds), dict(self.pipes)
         by_note, adds_by = {}, {}
+        tasks_list = [(json.loads(k), v) for k, v in tasks.items()]
         for k, v in tasks.items():
             key = json.loads(k)
             by_note.setdefault(key[0], []).append((key, v))
@@ -212,11 +234,15 @@ class Store:
                 if new != t:
                     atomic_write(p, new, nl)
                 paths.append(p)
+            ticked = [(key[0], key[2], d) for key, (done, d) in tasks_list if done]
+            if ticked:
+                paths += self._log_ticks(ticked)
             return paths
 
         parts = ([max(days)] if days else []) + (["one-offs"] if oneoffs else []) + [Path(r).stem for r in by_note]
         msg = ("Lock-in " if days or oneoffs else "luckyOS: tasks in " if adds else "luckyOS: ticks in " if tasks else "luckyOS: pipeline in ") + ", ".join(parts[:3]) + (" …" if len(parts) > 3 else "")
         targets = [V.daily_path(self.vault, date.fromisoformat(k)) for k in days] + \
+                  sorted({V.daily_path(self.vault, date.fromisoformat(v[1])) for v in tasks.values() if v[0]}) + \
                   ([self.vault / C.HABITS_NOTE] if oneoffs else []) + [self.vault / r for r in by_note]
         try:
             if self.sync:

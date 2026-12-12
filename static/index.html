@@ -213,6 +213,26 @@ body.pipe .hero,body.pg .hero{height:clamp(130px,17vh,170px);margin-bottom:18px}
 #plDr .tli .d{font-size:12px;color:#7d8d89}#plDr .tli .w{font:600 10.5px var(--b);letter-spacing:.1em;text-transform:uppercase;margin-right:6px;color:#7d8d89}#plDr .tli.me .w{color:var(--gold)}#plDr .tli.them .w{color:var(--grn)}
 #plDr .lab{color:var(--mut);font:600 11px var(--b);letter-spacing:.12em;text-transform:uppercase;margin:20px 0 6px}
 @media(max-width:900px){.pl .g2{grid-template-columns:minmax(0,1fr)}.pl .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.pl .find{display:none}.pl .task{grid-template-columns:38px minmax(0,1fr)}.pl .task .acts{grid-column:1/-1;justify-content:flex-end}}
+
+/* Agents: hand a task to Claude, see what came back (chip + drawer) */
+#agc{position:fixed;z-index:26;right:max(2vw,14px);bottom:calc(18px + env(safe-area-inset-bottom,0px));display:flex;align-items:center;gap:8px;background:#0a211bd9;border:1px solid var(--line);border-radius:99px;padding:9px 16px 9px 12px;font-weight:600;font-size:14px;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);box-shadow:0 14px 40px #0008}
+#agc:hover{border-color:var(--gold)}#agc .dt{width:9px;height:9px;border-radius:50%;background:#ffffff40}#agc.run .dt{background:var(--gold);animation:agp 1.4s ease-in-out infinite}#agc.need{border-color:var(--gold);color:var(--gold)}#agc.need .dt{background:var(--gold)}
+@keyframes agp{50%{opacity:.25}}@media(prefers-reduced-motion:reduce){#agc.run .dt{animation:none}}
+#agScrim{position:fixed;inset:0;background:#000a;z-index:30;opacity:0;pointer-events:none;transition:opacity .2s}#agScrim.on{opacity:1;pointer-events:auto}
+#agDr{position:fixed;top:0;right:0;bottom:0;width:min(560px,100%);background:#071d17;border-left:1px solid var(--line);z-index:31;transform:translateX(100%);transition:transform .25s ease;overflow-y:auto;padding:26px 28px 120px}
+#agDr.on{transform:none}#agDr .x{position:absolute;top:18px;right:18px;border:1px solid var(--line);border-radius:99px;width:38px;height:38px}#agDr .x:hover{border-color:var(--gold)}
+#agDr .k{color:var(--gold);font:600 11px var(--b);letter-spacing:.14em;text-transform:uppercase}#agDr h2{font-size:32px;margin:10px 0 6px}#agDr .o{color:var(--mut);margin:0 0 16px}
+#agDr .sh2{color:var(--mut);font:600 11px var(--b);letter-spacing:.14em;text-transform:uppercase;margin:24px 0 8px}
+.jb{border:1px solid var(--line);background:#ffffff06;border-radius:16px;padding:14px 16px;margin:10px 0}.jb.need{border-color:#efb94a80;background:#efb94a14}.jb.fail{border-color:#e8907a66}
+.jb .hd{display:flex;gap:10px;align-items:baseline;justify-content:space-between}.jb .hd b{font-weight:600}.jb .hd span{color:var(--mut);font-size:12.5px;white-space:nowrap}
+.jb .st{display:inline-block;font:600 11px var(--b);letter-spacing:.1em;text-transform:uppercase;border-radius:99px;padding:2px 9px;margin:6px 0 2px;border:1px solid var(--line);color:var(--mut)}
+.jb.need .st{color:#051712;background:var(--gold);border-color:var(--gold)}.jb.run .st{color:var(--gold);border-color:#efb94a80}.jb.ok .st{color:#8FBF9F;border-color:#8fbf9f66}.jb.fail .st{color:#E8907A;border-color:#e8907a66}
+.jb .rp{font-size:14.5px;margin-top:8px;max-height:340px;overflow:auto}.jb .rp .mh{margin:12px 0 6px}.jb .rp h2.mh{font-size:20px}.jb .rp h3.mh{font-size:17px}.jb .err{color:#E8907A;font-size:13.5px;margin-top:6px;overflow-wrap:anywhere}
+.jb .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.b3{border:1px solid var(--line);border-radius:10px;padding:7px 13px;font-weight:600;font-size:13.5px;min-height:36px}.b3:hover{border-color:var(--gold)}.b3.p{background:var(--gold);color:#051712;border-color:var(--gold)}
+.row.task .hand{flex:none;border:1px solid var(--line);border-radius:99px;padding:5px 11px;font-size:12.5px;font-weight:600;color:var(--mut);opacity:0;transition:opacity .15s}
+.row.task:hover .hand,.row.task .hand:focus-visible,.row.task .hand.ask2{opacity:1}.row.task .hand:hover{border-color:var(--gold);color:var(--ink)}.row.task .hand.ask2{background:var(--gold);color:#051712;border-color:var(--gold)}
+@media(hover:none){.row.task .hand{opacity:1}}
+.row.task .onit{flex:none;font-size:12.5px;font-weight:600;color:var(--gold);white-space:nowrap}
 </style></head><body>
 <section id="home" class="home" hidden>
 <div class="room" id="r0"></div><div class="room" id="r1"></div><div class="shade"></div>
@@ -236,6 +256,7 @@ body.pipe .hero,body.pg .hero{height:clamp(130px,17vh,170px);margin-bottom:18px}
 </main></div>
 <div id="cmd" hidden><div class="pal" role="dialog" aria-label="Do something"><input id="cq" placeholder="Week, one-offs, open today’s note…" autocomplete="off"><div id="cl"></div></div></div>
 <div id="rc" role="status" hidden></div>
+<button id="agc" aria-label="Agents"><i class="dt"></i><span id="agt">Agents</span></button><div id="agScrim"></div><aside id="agDr" aria-label="Agents"></aside>
 <script>
 {
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -347,7 +368,7 @@ function taskRow(l,n){const m=l.match(/^\s*[-*]\s+\[([ xX])\]\s+(.*?)(?:\s+✅\s
   let t=raw,r='';const b=raw.match(/^\*\*(.+?)\*\*[:.]?\s*(.*)$/);if(b){t=b[1];r=b[2]}else{const k=raw.search(/ \(| · |: /);if(k>18&&raw.length>70){t=raw.slice(0,k);r=raw.slice(k).replace(/^[ :·]+/,'')}}
   t=t.replace(/[:.]\s*$/,'');r=r.replace(/^[\s,;:·]+/,'');if(/^\(.*\)[.;]?$/.test(r)&&!/\)\s*\S.*\(/.test(r.slice(1,-1)))r=r.replace(/^\(|\)[.;]?$/g,'');
   const when=m[3]?new Date(m[3]+'T12:00').toLocaleDateString('en-GB',{day:'numeric',month:'short'}):'';
-  return `<div class="row task${on?' on':''}"><button class="tick" data-task="${esc(raw)}" data-n="${n}" aria-pressed="${on}" aria-label="${on?'Done':'Not done'}: ${esc(t.replace(/\*/g,''))}">${on?'✓':''}</button><div class="t"><b>${inl(t)}</b>${r?`<small>${inl(r)}</small>`:''}</div>${when?`<span class="when">done ${esc(when)}</span>`:''}</div>`}
+  return `<div class="row task${on?' on':''}"><button class="tick" data-task="${esc(raw)}" data-n="${n}" aria-pressed="${on}" aria-label="${on?'Done':'Not done'}: ${esc(t.replace(/\*/g,''))}">${on?'✓':''}</button><div class="t"><b>${inl(t)}</b>${r?`<small>${inl(r)}</small>`:''}</div>${when?`<span class="when">done ${esc(when)}</span>`:on?'':agOn(raw)?'<span class="onit">Claude is on it…</span>':`<button class="hand" data-hand="${esc(raw)}" data-n="${n}" title="Hand this task to Claude">Hand to Claude</button>`}</div>`}
 function dedupe(){const h=document.querySelector('#view h1, #view .mdv>h2.mh');if(!h||!P)return;const t=h.textContent.trim().toLowerCase();h.classList.toggle('dup',t==(P.line||'').trim().toLowerCase()||t==P.title.trim().toLowerCase())}
 function drawRail(){const r=$('#rail');if(!r||!H)return;if(r.dataset.b!==built){r.dataset.b=built;r.innerHTML=H.panels.map((p,i)=>`<button class="tile" data-ti="${i}" aria-label="${esc(p.title)}">${p.picture?`<img src="${art(p)}" alt="" draggable="false" loading="lazy" style="object-position:${p.focus||'50% 50%'}">`:''}<span>${esc(p.title)}</span></button>`).join('')}
   r.querySelectorAll('.tile').forEach((t,i)=>{t.classList.toggle('on',i==hi);t.setAttribute('aria-current',i==hi?'true':'false')});const on=r.querySelector('.tile.on');if(on&&r.scrollWidth>r.clientWidth)r.scrollTo({left:on.offsetLeft-(r.clientWidth-on.offsetWidth)/2,behavior:'smooth'});$('#home').scrollLeft=0;$('#home').scrollTop=0}
@@ -554,6 +575,51 @@ $('#dock').addEventListener('click',e=>{const b=e.target.closest('button[data-dk
 $('#rail').addEventListener('click',e=>{const t=e.target.closest('.tile');if(!t)return;const i=+t.dataset.ti;if(i==hi&&H.panels[i])return go(H.panels[i].id);hi=i;drawHome()});
 $('#rail').addEventListener('dblclick',e=>{const t=e.target.closest('.tile');if(t&&H.panels[+t.dataset.ti])go(H.panels[+t.dataset.ti].id)});
 function tick(){const c=$('#clock');if(c)c.textContent=new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}tick();setInterval(tick,15000);
+/* Agents: hand a task to Claude Code (headless, fixed verbs), watch it, act on what comes back */
+let JB=[],agT=null,agOpen=false;
+const agKey=raw=>P?'task:'+P.opens+':'+raw:'';
+function agOn(raw){const k=agKey(raw);return JB.some(j=>j.status=='running'&&j.key==k)}
+const agAgo=s=>{const m=Math.round((Date.now()-new Date(s))/60000);return m<1?'just now':m<60?m+' min ago':m<1440?Math.round(m/60)+' h ago':new Date(s).toLocaleDateString('en-GB',{day:'numeric',month:'short'})};
+const AGST={running:['Working','run'],'needs-you':['Needs you','need'],done:['Done','ok'],failed:['Didn’t work','fail']};
+async function agLoad(){try{const d=await api('/api/jobs');const was=JB.filter(j=>j.status=='running').map(j=>j.id);JB=d.jobs||[];
+  JB.filter(j=>was.includes(j.id)&&j.status!='running').forEach(j=>toast(AGST[j.status][0]+': '+j.title.slice(0,60),' Open Agents to see what came back.'));
+  if(was.length&&was.some(id=>!JB.some(j=>j.id==id&&j.status=='running'))&&P&&!P.opens.startsWith('pipeline:')&&!/\.html$/i.test(P.opens)&&P.opens!='checklist')loadNote(P.opens);
+  agDraw()}catch(_){}
+  clearTimeout(agT);agT=setTimeout(agLoad,JB.some(j=>j.status=='running')?4000:30000)}
+function agDraw(){const run=JB.filter(j=>j.status=='running').length,need=JB.filter(j=>j.status=='needs-you').length,c=$('#agc');
+  c.classList.toggle('run',!!run);c.classList.toggle('need',!!need);$('#agt').textContent=need?need+' need'+(need>1?'':'s')+' you':run?'Claude working · '+run:'Agents';
+  if(agOpen)agDrawer();document.querySelectorAll('#view .row.task').forEach(r=>{const h=r.querySelector('.hand,.onit'),b=r.querySelector('.tick');if(!h||!b)return;const on=agOn(b.dataset.task);
+    if(on&&h.classList.contains('hand'))h.outerHTML='<span class="onit">Claude is on it…</span>';if(!on&&h.classList.contains('onit'))h.outerHTML=`<button class="hand" data-hand="${esc(b.dataset.task)}" data-n="${b.dataset.n}" title="Hand this task to Claude">Hand to Claude</button>`})}
+function agCard(j){const[lab,cl]=AGST[j.status]||[j.status,''],src=j.source||{};
+  return `<div class="jb ${cl}"><div class="hd"><b>${esc(j.title)}</b><span>${j.status=='running'?'started '+agAgo(j.started):agAgo(j.finished||j.started)}</span></div>
+  <span class="st">${lab}</span>${src.path?`<small class="note"> · from ${esc(src.path.split('/').pop().replace(/\.md$/,''))}</small>`:''}
+  ${j.report_md?`<div class="rp mdv">${md(j.report_md)}</div>`:j.status=='running'?'<p class="note" style="margin:8px 0 0">Claude is working on it in the background. You can close this and keep going.</p>':''}
+  ${j.error?`<div class="err">${esc(j.error)}</div>`:''}
+  <div class="acts">${src.path&&src.text&&j.status!='running'?`<button class="b3 p" data-agtick="${esc(j.id)}">✓ Tick the task</button>`:''}${j.report_md?`<button class="b3" data-note="${esc(j.report)}">Open report</button>`:''}${src.path?`<button class="b3" data-note="${esc(src.path)}">Open note</button>`:''}${j.status!='running'?`<button class="b3" data-agx="${esc(j.id)}">Clear</button>`:''}</div></div>`}
+function agDrawer(){const d=$('#agDr'),g=k=>JB.filter(j=>j.status==k),need=g('needs-you'),run=g('running'),rest=JB.filter(j=>j.status=='done'||j.status=='failed');
+  d.innerHTML=`<button class="x" data-agclose aria-label="Close">✕</button><span class="k">Agents</span><h2>${need.length?need.length+' thing'+(need.length>1?'s':'')+' need'+(need.length>1?'':'s')+' you':run.length?'Claude is working':'All clear'}</h2>
+  <p class="o">Hand a task to Claude from any task row. It drafts and prepares, it never sends, pays or deletes. You decide what goes out.</p>
+  <div class="acts" style="display:flex;gap:8px;flex-wrap:wrap"><button class="b3 p" data-agmeet ${JB.some(j=>j.kind=='mentoring'&&j.status=='running')?'disabled':''}>Import the latest mentoring session</button></div>
+  ${need.length?`<div class="sh2">Needs you · ${need.length}</div>${need.map(agCard).join('')}`:''}
+  ${run.length?`<div class="sh2">Working · ${run.length}</div>${run.map(agCard).join('')}`:''}
+  ${rest.length?`<div class="sh2">Finished</div>${rest.map(agCard).join('')}`:''}
+  ${JB.length?'':'<p class="note" style="margin-top:22px">Nothing yet. Open a deck with tasks and press <b>Hand to Claude</b> on one.</p>'}`}
+function agShow(o){agOpen=o;if(o)agDrawer();$('#agDr').classList.toggle('on',o);$('#agScrim').classList.toggle('on',o)}
+function agMeet(){api('/api/job',{kind:'mentoring'}).then(d=>{JB=d.jobs;agDraw();agLoad();toast('Claude is importing the session','Transcript, recap and deliverables land in the vault. About 3–6 minutes.')}).catch(e=>toast('Didn’t start',e.message))}
+$('#agc').onclick=()=>agShow(!agOpen);$('#agScrim').onclick=()=>agShow(false);
+addEventListener('keydown',e=>{if(e.key=='Escape'&&agOpen){e.stopImmediatePropagation();agShow(false)}},true);
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+  if(d.agclose!=null)return agShow(false);
+  if(d.agmeet!=null)return agMeet();
+  if(d.agx)return api('/api/job/dismiss',{id:d.agx}).then(r=>{JB=r.jobs;agDraw()}).catch(er=>toast('Didn’t clear',er.message));
+  if(d.agtick){const j=JB.find(x=>x.id==d.agtick);if(!j)return;const s=j.source;b.disabled=true;
+    busy=busy.then(()=>api('/api/task',{path:s.path,n:s.n,text:s.text,done:true})).then(()=>api('/api/job/dismiss',{id:j.id})).then(r=>{JB=r.jobs;agDraw();toast('Ticked','Goes into the vault and today’s note within a minute.');if(P&&P.opens==s.path)loadNote(P.opens)})
+      .catch(er=>{b.disabled=false;toast('Didn’t tick',er.message)});return}
+  if(d.hand!=null&&P){if(!b.classList.contains('ask2')){document.querySelectorAll('.hand.ask2').forEach(x=>{x.classList.remove('ask2');x.textContent='Hand to Claude'});b.classList.add('ask2');b.textContent='Send to Claude?';return}
+    b.outerHTML='<span class="onit">Starting…</span>';
+    api('/api/job',{kind:'task',path:P.opens,n:+d.n,text:d.hand}).then(r=>{JB=r.jobs;agDraw();agLoad();toast('Claude is on it','It drafts, it never sends. You’ll see it in Agents.')}).catch(er=>{toast('Didn’t start',er.message);agDraw();if(P)loadNote(P.opens)})}});
+ACTS0.push(['Import the latest mentoring session','Agent · Wispr → transcript, recap, tasks',agMeet],['Agents','See what Claude is doing',()=>agShow(true)]);
+agLoad();
 load();
 }
 </script>

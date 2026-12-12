@@ -14,6 +14,8 @@ from urllib.parse import parse_qs, quote, unquote, urlparse
 
 sys.path.insert(0, str(Path(__file__).parent))
 from luckyos import config as C, logic as L, pipeline as PL, tasks as T, vault as V  # noqa: E402
+from luckyos.jobs import Jobs, NoPrompt  # noqa: E402
+import shutil  # noqa: E402
 from luckyos.gitsync import sync  # noqa: E402
 from luckyos.fsutil import atomic_write, read  # noqa: E402
 from luckyos.store import Store  # noqa: E402
@@ -32,6 +34,10 @@ STORE = Store(VAULT, STATE, sync=None if os.environ.get("LUCKYOS_NO_GIT") else s
 HOME_NOTE = os.environ.get("LUCKYOS_HOME_NOTE", "luckyOS/home.md")
 ART_DIR = os.environ.get("LUCKYOS_ART_DIR", "luckyOS/art")
 HEALTH_NOTE = os.environ.get("LUCKYOS_HEALTH_NOTE", "Health log.md")
+AGENTS_NOTE = os.environ.get("LUCKYOS_AGENTS_NOTE", "luckyOS/agents.md")   # the agents' prompts, one ## per kind
+JOBS_DIR = os.environ.get("LUCKYOS_JOBS_DIR", "Jobs")                       # where agents write their reports
+JOBS = Jobs(VAULT, STATE.parent / "jobs", AGENTS_NOTE, JOBS_DIR,
+            os.environ.get("LUCKYOS_CLAUDE") or shutil.which("claude") or "/opt/homebrew/bin/claude")
 PAGE_CSP = ("default-src 'self'; script-src 'nonce-{nonce}' https://cdn.jsdelivr.net; "
             "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; "
             "img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; "
@@ -375,6 +381,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._page()
             if url.path == "/api/state":
                 return self._send(200, state(pick_date(STORE.cfg(), q.get("date", [None])[0])))
+            if url.path == "/api/jobs":
+                return self._send(200, {"jobs": JOBS.list()})
             if url.path == "/api/home":
                 return self._send(200, home())
             if url.path == "/api/note":
@@ -414,7 +422,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self._same_site():
             return self._send(403, {"error": "same site only"})
         path = urlparse(self.path).path
-        if path not in ("/api/day", "/api/oneoff", "/api/task", "/api/task/add", "/api/pipeline", "/api/sync", "/api/open"):
+        if path not in ("/api/day", "/api/oneoff", "/api/task", "/api/task/add", "/api/pipeline", "/api/sync", "/api/open", "/api/job", "/api/job/dismiss"):
             return self._send(404, {"error": "not found"})
         if not (self.headers.get("Content-Type") or "").startswith("application/json"):
             return self._send(415, {"error": "json only"})
@@ -440,6 +448,14 @@ class Handler(BaseHTTPRequestHandler):
                 threading.Thread(target=STORE.flush, daemon=True).start()   # never git in a request thread
                 subprocess.run(["open", "obsidian://open?path=" + quote(str(p))], check=False, timeout=10)
                 return self._send(204)
+            if path == "/api/job/dismiss":
+                try:
+                    JOBS.dismiss(str((body or {}).get("id", "")))
+                except KeyError:
+                    return self._send(404, {"error": "no such job"})
+                return self._send(200, {"jobs": JOBS.list()})
+            if path == "/api/job":
+                return self._job(body)
             if path == "/api/pipeline":
                 if not isinstance(body, dict) or not isinstance(body.get("ops"), list) or not 0 < len(body["ops"]) <= 10:
                     raise ValueError("path and 1–10 ops required")
@@ -503,6 +519,38 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(400, {"error": f"unknown one-off {e}"})
         except (ValueError, json.JSONDecodeError) as e:
             return self._send(400, {"error": str(e)})
+
+
+def _job(self, body):
+    """Start an agent: kind task (one `- [ ]` task in a note, checked against the note) or mentoring."""
+    if not isinstance(body, dict) or body.get("kind") not in ("task", "mentoring"):
+        raise ValueError("kind must be task or mentoring")
+    if body["kind"] == "mentoring":
+        vals, title, key = {}, "Import the latest mentoring session", "mentoring"
+    else:
+        n, text = body.get("n", -1), check_text(body.get("text", ""), "task", 5000)
+        if isinstance(n, bool) or not isinstance(n, int):
+            raise ValueError("n must be a number")
+        p = note_path(str(body.get("path", "")))
+        if not p:
+            raise ValueError("no such note")
+        rel = rel_of(p)
+        try:
+            T.locate(STORE.overlay(rel, read(p)[0]), n, text)
+        except T.TaskMoved:
+            return self._send(409, {"error": "that task changed in the note, reload"})
+        plain = re.sub(r"\*\*|`", "", text)
+        vals, title, key = {"path": rel, "n": n, "task": plain, "text": text}, plain[:120], "task:" + rel + ":" + text
+    try:
+        j = JOBS.start(body["kind"], title, vals, key)
+    except FileExistsError:
+        return self._send(409, {"error": "Claude is already on it"})
+    except NoPrompt as e:
+        return self._send(409, {"error": str(e)})
+    return self._send(200, {"job": j, "jobs": JOBS.list()})
+
+
+Handler._job = _job
 
 
 def make_server(port: int = PORT):

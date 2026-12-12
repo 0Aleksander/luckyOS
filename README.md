@@ -14,6 +14,12 @@ make logs      # see what it's doing
 make stop      # turn it off
 ```
 
+## Agents
+
+Every open `- [ ]` task in a note panel has a **Hand to Claude** button (press twice: the second press confirms). luckyOS starts Claude Code headless in the vault with that task, and the **Agents** chip (bottom right) shows it working, then **Needs you** or **Done** with the agent's report and the verbs: **Tick the task**, **Open report**, **Open note**, **Clear**. The drawer (and the `/` palette) also has **Import the latest mentoring session**: Wispr Flow transcript → recap → deliverables as tasks.
+
+Prompts are a vault note (`AGENTS_NOTE`, one `##` per kind with a fenced prompt), so you change what agents do in Obsidian. The tool allowlist is in `luckyos/jobs.py` and can't be widened from the note: read and edit the vault, local commits, meetings, mail search and **drafts**, calendar read, add tasks. Send, reply, forward, delete, `git push` and `rm` are blocked: the agent drafts, you send. Each agent writes its report to `JOBS_DIR/<id>.md` (front matter `status: done | needs-you | failed`); process state and logs stay in `~/Library/Application Support/luckyOS/jobs/`. A task ticked from the page also gets one `Done:` line in that day's daily note.
+
 ## Setup
 
 ### Decks, tabs and hidden panels
@@ -29,6 +35,8 @@ HABITS_NOTE := luckyOS/habits.md    # JSON block of habits + a checklist of one-
 ART_DIR     := luckyOS/art          # the paintings
 HEALTH_NOTE := Health log.md
 DAILY_DIR   := Daily                 # where the daily notes live
+AGENTS_NOTE := luckyOS/agents.md     # the agents' prompts
+JOBS_DIR    := Jobs                  # where agents write reports
 ```
 
 Then `make install`. The same settings work as environment variables:
@@ -41,6 +49,9 @@ Then `make install`. The same settings work as environment variables:
 | `LUCKYOS_ART_DIR` | `luckyOS/art` | paintings |
 | `LUCKYOS_HEALTH_NOTE` | `Health log.md` | opened from the palette |
 | `LUCKYOS_DAILY_DIR` | `Daily` | daily notes folder |
+| `LUCKYOS_AGENTS_NOTE` | `luckyOS/agents.md` | agent prompts, one `##` per kind |
+| `LUCKYOS_JOBS_DIR` | `Jobs` | agent reports |
+| `LUCKYOS_CLAUDE` | `claude` on PATH | the Claude Code binary |
 | `LUCKYOS_PORT` | `6767` | port, on 127.0.0.1 only |
 | `LUCKYOS_DELAY` | `60` | seconds of quiet before commit + push |
 | `LUCKYOS_STATE` | `~/Library/Application Support/luckyOS/queue.json` | the save queue |
@@ -52,6 +63,6 @@ MIT licence.
 
 ## Code
 
-`server.py` (web + API, localhost only), `luckyos/logic.py` (routines, score, never miss twice), `luckyos/config.py` (habit note), `luckyos/vault.py` (daily-note blocks), `luckyos/store.py` (save queue → one commit per quiet minute), `luckyos/gitsync.py` (get up to date without touching your edits, commit only our files, push), `luckyos/tasks.py` (the `- [ ]` rule shared with the page), `luckyos/pipeline.py` (the CRM tables: read, and idempotent changes), `luckyos/fsutil.py` (atomic writes), `static/index.html` (the page).
+`server.py` (web + API, localhost only), `luckyos/logic.py` (routines, score, never miss twice), `luckyos/config.py` (habit note), `luckyos/vault.py` (daily-note blocks), `luckyos/store.py` (save queue → one commit per quiet minute), `luckyos/gitsync.py` (get up to date without touching your edits, commit only our files, push), `luckyos/tasks.py` (the `- [ ]` rule shared with the page), `luckyos/pipeline.py` (the CRM tables: read, and idempotent changes), `luckyos/jobs.py` (agent jobs: fixed kinds, tool allowlist, reports), `luckyos/fsutil.py` (atomic writes), `static/index.html` (the page).
 
 The server is Python standard library only, bound to 127.0.0.1, with a strict Content-Security-Policy. The page loads two things from outside: the Archivo and Hanken Grotesk fonts (Google Fonts) and Mermaid 11.4.1 for diagrams (jsDelivr), both allowed by name in the CSP.

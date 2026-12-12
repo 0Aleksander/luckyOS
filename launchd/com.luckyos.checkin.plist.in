@@ -10,13 +10,15 @@
   </array>
   <key>EnvironmentVariables</key>
   <dict>
-    <key>PATH</key><string>/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>PATH</key><string>/opt/homebrew/bin:@HOME@/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
     <key>LUCKYOS_VAULT</key><string>@VAULT@</string>
     <key>LUCKYOS_HOME_NOTE</key><string>@HOME_NOTE@</string>
     <key>LUCKYOS_HABITS_NOTE</key><string>@HABITS_NOTE@</string>
     <key>LUCKYOS_ART_DIR</key><string>@ART_DIR@</string>
     <key>LUCKYOS_HEALTH_NOTE</key><string>@HEALTH_NOTE@</string>
     <key>LUCKYOS_DAILY_DIR</key><string>@DAILY_DIR@</string>
+    <key>LUCKYOS_AGENTS_NOTE</key><string>@AGENTS_NOTE@</string>
+    <key>LUCKYOS_JOBS_DIR</key><string>@JOBS_DIR@</string>
   </dict>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
